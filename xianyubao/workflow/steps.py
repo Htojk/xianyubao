@@ -64,8 +64,16 @@ def advance(job, data, browser, jobs):
             current["recheck"] = False
         elif n == 12:
             from ..adapters.publish import form
+            if any(j["step"] in (15,16,17) for j in jobs.all()):
+                raise ValueError("请先核验上一条发布结果，再准备新表单")
+            url = "https://www.goofish.com/publish"
+            page = browser.pages.get(url)
+            if (page and not page.is_closed() and page.url.split("?")[0].rstrip("/")==url
+                    and getattr(browser,"owner",None)!=current["id"]):
+                raise ValueError("另一任务仍在编辑，请先处理或关闭原发布页")
             if not data["confirm"]:
-                browser.open("https://www.goofish.com/publish")
+                browser.open(url)
+                browser.owner = current["id"]
                 return current
             form(browser,current,True)
         elif n == 13:

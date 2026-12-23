@@ -39,6 +39,8 @@ def approve(page, account):
 
 
 def form(browser, job, fill=False):
+    if getattr(browser,"owner",None)!=job["id"]:
+        raise ValueError("请重新打开本任务的闲鱼发布页")
     page = browser.pages.get(PUBLISH)
     if not page or page.is_closed() or page.url.split("?")[0].rstrip("/") != PUBLISH:
         raise ValueError("请打开闲鱼发布页并登录")

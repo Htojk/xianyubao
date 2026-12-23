@@ -25,7 +25,7 @@ class Browser:
     def open(self, url):
         if self.blocked:
             raise ValueError("已暂停，请在原页面处理后核实，勿重复打开")
-        if self.ctx and not self.ctx.pages:
+        if self.driver and self.ctx and not self.ctx.pages:
             self.close()
         if not self.ctx:
             from playwright.sync_api import sync_playwright
@@ -40,6 +40,10 @@ class Browser:
             self.ctx = self.driver.chromium.launch_persistent_context(
                 self.root / "profile", executable_path=executable,
                 headless=False, no_viewport=True)
+        if (url in self.pages and not self.pages[url].is_closed()
+                and "goofish.com/publish" in url and self.pages[url].url.split("?")[0].rstrip("/")==url):
+            self.pages[url].bring_to_front()
+            return self.pages[url]
         page = self.ctx.new_page()
         response = self.action(lambda: page.goto(url, wait_until="domcontentloaded", timeout=30000))
         self.pages[url] = page
