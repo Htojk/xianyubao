@@ -8,3 +8,9 @@ if ($LASTEXITCODE) { throw 'PyInstaller failed' }
 $target = 'dist/0.5.0/闲鱼宝/_internal/chromium'
 New-Item $target -ItemType Directory -Force | Out-Null
 Copy-Item "$chrome/*" $target -Recurse -Force
+# Conda Python links _ctypes against Library/bin/ffi.dll.
+$prefix = & $python -c "import sys; print(sys.base_prefix)"
+foreach ($dll in 'ffi.dll','LIBBZ2.dll','libexpat.dll','libmpdec-4.dll','libssl-3-x64.dll','sqlite3.dll') {
+    $lib = Join-Path $prefix "Library/bin/$dll"
+    if (Test-Path $lib) { Copy-Item $lib (Split-Path $target) -Force }
+}
