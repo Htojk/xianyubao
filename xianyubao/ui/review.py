@@ -28,7 +28,29 @@ class SplitReview(QWidget):
         for col,width in enumerate([145,160,80,72,58,62,110]):
             self.table.setColumnWidth(col,width)
         self.table.itemChanged.connect(self.count)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
         layout.addWidget(self.table,1)
+        self.fill=QPushButton("用当前行补齐其他保留规格的空白采购条件")
+        self.fill.setToolTip("仅适用于起批量、库存、单价和运费完全相同的规格。不会覆盖已有值。")
+        self.fill.clicked.connect(self.fill_missing)
+        layout.addWidget(self.fill)
+
+    def fill_missing(self):
+        i=self.table.currentRow()
+        if i<0:
+            self.summary.setText("请先选中一行，再补齐相同采购条件")
+            return
+        from PySide6.QtWidgets import QMessageBox
+        if QMessageBox.question(self,"确认采购条件相同",
+                "确认所有保留规格的空缺单价、运费、起批量、库存与选中行相同？",
+                QMessageBox.Yes | QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
+            return
+        for row in range(self.table.rowCount()):
+            if self.table.item(row,1).text().strip():
+                for col in (2,3,4,5):
+                    cell=self.table.item(row,col)
+                    if not cell.text().strip():
+                        cell.setText(self.table.item(i,col).text())
 
     def append(self,row,locked=False):
         i=self.table.rowCount()
