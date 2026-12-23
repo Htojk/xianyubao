@@ -32,6 +32,11 @@ class Jobs:
 
     def save(self, data):
         with self.db:
+            if data["step"] == 0:
+                for i, (name, sku) in enumerate(data["variants"].items()):
+                    child = dict(data, id=f"{data['id']}-{i}", parent=data["id"],
+                                 variant=name, sku=sku, step=6)
+                    self.add(child)
             changed = self.db.execute("UPDATE jobs SET rev=rev+1,data=? WHERE id=? AND rev=?",
                                       (json.dumps(data), data["id"], data["rev"]))
             if not changed.rowcount:

@@ -20,6 +20,10 @@ def advance(job, data, browser, jobs):
         elif n == 4:
             from ..domain.variants import group
             current.update(group(data["text"]))
+        elif n == 5:
+            if not data["confirm"]:
+                return dict(current, step=4)
+            return dict(current, step=0)
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1

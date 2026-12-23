@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -50,6 +50,7 @@ class Tasks(QWidget):
     def render(self, *_):
         j = self.current()
         n = j.get("step")
+        self.extra.setText("打开商品")
         self.extra.setVisible(n == 2)
         self.ok.setEnabled(n in STEPS)
         self.editor.setReadOnly(True)
@@ -64,8 +65,15 @@ class Tasks(QWidget):
         if n == 4:
             self.hint.setText("第一行商品名，第二行店铺名，之后每行一条 规格名|SKU编号 。按下方采集证据核对，编号未知请留空。")
             self.editor.setReadOnly(False)
-            self.editor.setPlainText(j["snapshot"]["title"]+"\\n\\n".replace("\\n","\n"))
+            self.editor.setPlainText(j["snapshot"]["title"]+"\n\n")
             self.info.setText(" · ".join(j["snapshot"]["evidence"])[:360])
+
+        if n == 5:
+            self.hint.setText("每个规格建立独立任务。请确认下列规格与货源一致。")
+            self.editor.setPlainText("\n".join(f"{a} | {b or '编号未知'}" for a,b in j["variants"].items()))
+            self.info.setText("已排除："+"、".join(j["excluded"]))
+            self.extra.setVisible(True)
+            self.extra.setText("返回修改")
 
     def submit(self, confirm):
         j = self.current()
@@ -94,5 +102,5 @@ class Tasks(QWidget):
             self.listing.clear()
             self.jobs = result["jobs"]
             for j in self.jobs:
-                self.listing.addItem(f"{j['source']} · {STEPS.get(j['step'], '待处理')}")
+                self.listing.addItem(f"{j['source']} {j.get('variant','')} · {STEPS.get(j['step'], '已拆分' if not j['step'] else '待处理')}")
             self.listing.setCurrentRow(next((i for i,j in enumerate(self.jobs) if j["id"] == key), 0))
