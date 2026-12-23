@@ -9,7 +9,7 @@ def group(text):
     for line in filter(None, rows[2:]):
         name, _, sku = line.partition("|")
         name, sku = name.strip(), sku.strip()
-        if not name or re.fullmatch(r"规格\s*\d+", name) or re.search("补充液|替换装|配件", name):
+        if not name or re.fullmatch(r"规格\s*\d+", name) or re.search("补充液|替换装|配件|印泥油", name):
             excluded.append(line)
         elif name in keep or (sku and sku in keep.values()):
             raise ValueError("规格名称或 SKU 重复")

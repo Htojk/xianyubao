@@ -79,7 +79,9 @@ class Tasks(QWidget):
         if n == 4:
             self.hint.setText("第一行商品名，第二行店铺名，之后每行一条 规格名|SKU编号 。按下方采集证据核对，编号未知请留空。")
             self.editor.setReadOnly(False)
-            self.editor.setPlainText(j["snapshot"]["title"]+"\n\n")
+            self.editor.setPlainText(j.get("title",j["snapshot"]["title"])+"\n"+j.get("shop","")+"\n"+
+                "\n".join(f"{a}|{b}" for a,b in j["variants"].items()) if "variants" in j else
+                j["snapshot"]["title"]+"\n\n"+"\n".join(j["snapshot"].get("specs",[])))
             self.info.setText(" · ".join(j["snapshot"]["evidence"])[:360])
 
         if n == 5:
