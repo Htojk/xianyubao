@@ -1,0 +1,28 @@
+name: 提交规范与回归
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: 逐提交检查
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          range="$HEAD_SHA"
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            range="$BASE..$HEAD_SHA"
+          fi
+          for sha in $(git rev-list "$range"); do
+            python tools/check_commit.py --commit "$sha"
+          done
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -v
