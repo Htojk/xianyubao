@@ -46,6 +46,8 @@ def main():
                 elif req.get("action") == "loginGoofish":
                     browser.login_goofish()
                     message = "已打开闲鱼，请在专用窗口完成登录。若已登录，请核对当前账号。"
+                elif req.get("action")=="remove":
+                    jobs.remove(req["root"],req["versions"])
                 elif req.get("action")=="start":
                     for key in req["ids"]:
                         if agent.find(key)["step"]==2:
@@ -67,7 +69,7 @@ def main():
                 message = str(exc)
             except Exception as exc:
                 message = f"{type(exc).__name__}：请检查浏览器、页面或数据目录，当前步骤未确认"
-            print(json.dumps(dict(jobs=jobs.all(), message=message,**extra)), flush=True)
+            print(json.dumps(dict(jobs=jobs.all(), archived=jobs.archived(), message=message,**extra)), flush=True)
     finally:
         browser.close()
         jobs.db.close()

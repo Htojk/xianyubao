@@ -9,6 +9,7 @@ class Jobs:
         # Keep the N01 schema initialization under its existing owner.
         self.db = sqlite3.connect(root / "work.sqlite")
         self.db.execute("CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, rev INTEGER, data TEXT)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS removed(id TEXT PRIMARY KEY, removed_at TEXT DEFAULT CURRENT_TIMESTAMP)")
         self.db.execute("CREATE TABLE IF NOT EXISTS attempts(token TEXT PRIMARY KEY, job TEXT UNIQUE, combination TEXT UNIQUE)")
         with self.db:
             for job in self.all():
@@ -24,7 +25,7 @@ class Jobs:
         db = sqlite3.connect(source)
         try:
             with self.db:
-                for key, url, item in db.execute("SELECT id,url,source_id FROM tasks"):
+                for key, url, item in db.execute("SELECT id,url,source_id FROM tasks WHERE status='queued'"):
                     self.add(dict(id=key, url=url, source=item, step=2))
         finally:
             db.close()
@@ -34,11 +35,32 @@ class Jobs:
 
     def all(self):
         return [dict(json.loads(data), rev=rev) for rev, data in
-                self.db.execute("SELECT rev,data FROM jobs ORDER BY rowid DESC")]
+                self.db.execute("SELECT rev,data FROM jobs WHERE id NOT IN (SELECT id FROM removed) ORDER BY rowid DESC")]
+
+    def archived(self):
+        return [dict(json.loads(raw),archived=True) for raw, in self.db.execute(
+            "SELECT snapshot FROM mappings WHERE job IN (SELECT id FROM removed)")]
+
+    def remove(self,key,versions):
+        self.db.execute("ATTACH DATABASE ? AS ingest",(str(self.root/"data.sqlite"),))
+        try:
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                family=[j for j in self.all() if j.get("parent",j["id"])==key]
+                if not family or versions!={j["id"]:j["rev"] for j in family}:
+                    raise ValueError("任务进度已变化，请刷新后再移除")
+                if any(14<=j["step"]<=18 for j in family):
+                    raise ValueError("存在待核实的发布，请先核对结果并保存映射")
+                self.db.execute("UPDATE ingest.tasks SET status='removed' WHERE id=?",(key,))
+                self.db.executemany("INSERT INTO removed(id) VALUES(?)",[(j["id"],) for j in family])
+        finally:
+            self.db.execute("DETACH DATABASE ingest")
 
     def save(self, data):
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            if self.db.execute("SELECT 1 FROM removed WHERE id=?",(data["id"],)).fetchone():
+                raise ValueError("任务已被移除")
             if data["step"] == 19:
                 from datetime import datetime
                 data = dict(data, bound_at=datetime.now().astimezone().isoformat(timespec="seconds"))
