@@ -2,6 +2,8 @@ from .quotes import money
 
 
 def pricing(job):
+    if job.get("members"):
+        return "\n".join(f"{row['spec']} {money(row['sale'])}元" for row in job["members"])
     return "\n".join(f"{job['variant']} {q}件 {money(job['prices'][q])}元"
                      for q in sorted(job["prices"],key=int))
 

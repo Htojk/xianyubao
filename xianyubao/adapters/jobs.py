@@ -56,7 +56,13 @@ class Jobs:
                 except sqlite3.IntegrityError:
                     raise ValueError("已登记发布，请先核对原记录")
             if data["step"] == 0:
-                for i, (name, sku) in enumerate(data["variants"].items()):
+                if data.get("products"):
+                    for i, product in enumerate(data["products"].values()):
+                        child={k:v for k,v in data.items() if k not in ("products","proposal","rev")}
+                        child.update(product)
+                        child.update(id=f"{data['id']}-{i}",parent=data["id"],step=6)
+                        self.add(child)
+                for i, (name, sku) in enumerate(data.get("variants",{}).items()):
                     child = dict(data, id=f"{data['id']}-{i}", parent=data["id"],
                                  variant=name, sku=sku, step=6)
                     self.add(child)

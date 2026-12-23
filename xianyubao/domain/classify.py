@@ -42,7 +42,7 @@ def groups(rows, original):
     seen=set()
     for i,row in enumerate(rows):
         spec=row["spec"].strip()
-        if i<len(original) and spec!=original[i]:
+        if i<len(original) and original[i] and spec!=original[i].strip():
             raise ValueError("原规格已变化，请刷新后重试")
         if not row["group"].strip():
             continue
