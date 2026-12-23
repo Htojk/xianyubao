@@ -1,7 +1,7 @@
 import json
 import sys
 
-from PySide6.QtCore import QProcess
+from PySide6.QtCore import QProcess, Signal
 from PySide6.QtWidgets import (
     QApplication, QHeaderView, QLabel, QPlainTextEdit, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -9,17 +9,22 @@ from PySide6.QtWidgets import (
 
 
 class ImportWindow(QWidget):
+    completed = Signal(list)
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("闲鱼宝 · 商品导入 0.3.1")
+        self.setWindowTitle("闲鱼宝 · 商品导入 0.4.0")
         self.resize(820, 540)
         layout = QVBoxLayout(self)
+        heading = QLabel("新建铺货")
+        heading.setObjectName("heading")
+        layout.addWidget(heading)
+        layout.setSpacing(14)
         layout.addWidget(QLabel("1688 商品链接 · 每行一条，支持电脑端和手机端，自动忽略空行"))
         self.links = QPlainTextEdit()
         self.links.setPlaceholderText("https://detail.1688.com/offer/123456789.html")
         self.button = QPushButton("导入到待采集队列")
         self.button.setObjectName("primary")
-        self.message = QLabel("导入后切换到任务与货源，打开商品并确认登录。")
+        self.message = QLabel("新增商品会自动进入任务中心，重复链接不会创建新任务。")
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["原行号", "处理结果", "规范链接"])
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
@@ -68,6 +73,8 @@ class ImportWindow(QWidget):
         self.links.setReadOnly(False)
         self.button.setEnabled(True)
 
+        self.completed.emit([r["task"] for r in result["rows"] if r["status"]=="created"])
+
     def closeEvent(self, event):
         if self.process.state() != QProcess.ProcessState.NotRunning:
             event.ignore()
@@ -76,32 +83,11 @@ class ImportWindow(QWidget):
 
 
 def main():
-    app = QApplication(sys.argv)
-    window = ImportWindow()
-    if len(sys.argv)==2 and sys.argv[1].startswith("https://"):
-        window.links.setPlainText(sys.argv[1])
-    from PySide6.QtWidgets import QTabWidget
-    from .tasks import Tasks
-    class MainTabs(QTabWidget):
-        def closeEvent(self, event):
-            if (window.process.state()!=QProcess.ProcessState.NotRunning or not tasks.isEnabled()):
-                event.ignore()
-                return
-            super().closeEvent(event)
-    tabs = MainTabs()
-    tasks = Tasks()
-    tabs.addTab(window, "导入")
-    tabs.addTab(tasks, "任务")
+    from .shell import Desktop
     from .style import STYLE
+    app = QApplication(sys.argv)
     app.setStyleSheet(STYLE)
-    tabs.setTabText(1, "任务与货源")
-    tabs.currentChanged.connect(lambda index: tasks.send({}) if index==1 and tasks.isEnabled() and not tasks.jobs else None)
-    window.process.finished.connect(lambda *_: tasks.send({}) if tasks.isEnabled() else None)
-    tabs.setWindowTitle("闲鱼宝   /   0.3.1")
-    tabs.resize(1020, 680)
-    tabs.show()
-    def shutdown():
-        tasks.proc.closeWriteChannel()
-        tasks.proc.waitForFinished(4000)
-    app.aboutToQuit.connect(shutdown)
+    prefill = sys.argv[1] if len(sys.argv)==2 and sys.argv[1].startswith("https://") else ""
+    window = Desktop(prefill)
+    window.show()
     sys.exit(app.exec())

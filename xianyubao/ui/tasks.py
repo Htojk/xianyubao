@@ -1,6 +1,6 @@
 import json
 import sys
-from PySide6.QtCore import QProcess, Qt
+from PySide6.QtCore import QProcess, Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
@@ -8,6 +8,8 @@ STEPS = {18: "保存映射", 17: "核对详情链接", 16: "核验结果", 15: "
 
 
 class Tasks(QWidget):
+    loaded = Signal(list)
+    notice = Signal(str)
     def __init__(self):
         super().__init__()
         self.jobs = []
@@ -245,6 +247,7 @@ class Tasks(QWidget):
     def unlock(self, message):
         self.setEnabled(True)
         self.info.setText(message)
+        self.notice.emit(message)
 
     def receive(self):
         while self.proc.canReadLine():
@@ -267,3 +270,4 @@ class Tasks(QWidget):
                 child=next((i for i,j in enumerate(self.jobs) if j.get("parent")==key),None)
                 if child is not None:
                     self.listing.setCurrentRow(child)
+            self.loaded.emit(self.jobs)

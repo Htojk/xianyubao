@@ -40,6 +40,8 @@ class Jobs:
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             if data["step"] == 19:
+                from datetime import datetime
+                data = dict(data, bound_at=datetime.now().astimezone().isoformat(timespec="seconds"))
                 try:
                     self.db.execute("INSERT INTO mappings VALUES(?,?,?)",
                                     (data["item"],data["id"],json.dumps(data)))
