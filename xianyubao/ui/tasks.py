@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -24,7 +24,10 @@ class Tasks(QWidget):
         self.hint = QLabel()
         self.hint.setWordWrap(True)
         self.editor = QPlainTextEdit()
+        self.thumbs = QLabel()
+        right.addWidget(self.thumbs)
         self.info = QLabel()
+        self.info.setTextFormat(__import__("PySide6.QtCore", fromlist=["Qt"]).Qt.TextFormat.PlainText)
         self.info.setWordWrap(True)
         for w in (self.hint, self.editor, self.info):
             right.addWidget(w)
@@ -50,6 +53,17 @@ class Tasks(QWidget):
     def render(self, *_):
         j = self.current()
         n = j.get("step")
+        self.thumbs.clear()
+        if j.get("images"):
+            from PySide6.QtGui import QPixmap, QPainter
+            from PySide6.QtCore import Qt
+            canvas = QPixmap(540,60)
+            canvas.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(canvas)
+            for i,path in enumerate(j["images"]):
+                painter.drawPixmap(i*60,0,QPixmap(path).scaled(58,58,Qt.AspectRatioMode.KeepAspectRatio))
+            painter.end()
+            self.thumbs.setPixmap(canvas)
         self.extra.setText("打开商品")
         self.extra.setVisible(n == 2)
         self.ok.setEnabled(n in STEPS)
@@ -107,6 +121,13 @@ class Tasks(QWidget):
             from ..domain.quotes import money
             self.hint.setText("确认整单预计利润后，使用本地模板生成文案。")
             self.editor.setPlainText("\n".join(f"{q}件 售价 {money(p)} 元，预计利润 {money(p-j['costs'][q])} 元" for q,p in j["prices"].items()))
+
+        if n == 10:
+            self.hint.setText("编辑正文，保留四段及报价段。请核对图片与描述。重算会重新生成价格段。")
+            self.editor.setReadOnly(False)
+            self.editor.setPlainText(j["draft"])
+            self.extra.setVisible(True)
+            self.extra.setText("重选图 / 改成本")
 
     def submit(self, confirm):
         j = self.current()

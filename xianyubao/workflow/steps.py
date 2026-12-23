@@ -39,6 +39,15 @@ def advance(job, data, browser, jobs):
         elif n == 9:
             from ..domain.copy import compose
             current["draft"] = compose(current)
+            old = current.get("previous","").strip().split("\n\n")
+            if len(old)==4:
+                old[2] = current["draft"].split("\n\n")[2]
+                current["draft"] = "\n\n".join(old)
+        elif n == 10:
+            from ..domain.copy import review
+            if not data["confirm"]:
+                return dict(current,step=6,previous=data["text"])
+            current["draft"] = review(current,data["text"])
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1
