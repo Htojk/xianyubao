@@ -21,15 +21,15 @@ git diff --cached --stat
 
 真实联调只在用户授权范围内进行，测试默认离线。记录环境、输入、预期、实际、构建号及未验证项。禁止将账号、原始页面、浏览器目录和真实业务库放入仓库。
 
-## Windows 0.3.1 打包
+## Windows 0.4.0 打包
 
 使用 PowerShell 7、PyInstaller 6.22.3、独立 Chromium 缓存 chromium-1234 和 Inno Setup 7.1.1。先关闭正在运行的便携版。在仓库根执行以下命令，最后一行需要 ISCC.exe 在 PATH 中。
 
 ```powershell
 uv pip install pyinstaller==6.22.3
 ./packaging/build.ps1
-.venv/Scripts/python packaging/check.py dist/0.3.1/闲鱼宝/闲鱼宝.exe
+.venv/Scripts/python packaging/check.py dist/0.4.0/闲鱼宝/闲鱼宝.exe
 ISCC.exe packaging/setup.iss
 ```
 
-便携版保留整个 dist/0.3.1/闲鱼宝 目录。安装包在 dist 下。当前版本未签名，发布前需在独立环境补验全新安装和覆盖升级。不要把本机数据、浏览器 Profile 或二进制包提交到 Git。
+便携版保留整个 dist/0.4.0/闲鱼宝 目录。安装包在 dist 下。当前版本未签名，发布前需在独立环境补验全新安装和覆盖升级。不要把本机数据、浏览器 Profile 或二进制包提交到 Git。
