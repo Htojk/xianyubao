@@ -40,7 +40,7 @@ class ImportWindow(QWidget):
         self.button.setEnabled(False)
         self.links.setReadOnly(True)
         self.message.setText("正在核对链接…")
-        self.process.start(sys.executable, ["-m", "xianyubao.worker.ingest"])
+        self.process.start(sys.executable, ["--ingest"] if getattr(sys, "frozen", False) else ["-m", "xianyubao.worker.ingest"])
         self.process.write(text.encode())
         self.process.closeWriteChannel()
 

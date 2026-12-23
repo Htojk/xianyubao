@@ -237,7 +237,7 @@ class Tasks(QWidget):
         self.setEnabled(False)
         self.info.setText("正在处理，请稍候…")
         if self.proc.state() == QProcess.ProcessState.NotRunning:
-            self.proc.start(sys.executable, ["-m", "xianyubao.worker.tasks"])
+            self.proc.start(sys.executable, ["--tasks"] if getattr(sys, "frozen", False) else ["-m", "xianyubao.worker.tasks"])
         self.proc.write((json.dumps(req) + "\n").encode())
 
     def unlock(self, message):
