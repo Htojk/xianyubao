@@ -6,6 +6,7 @@
 git config --local core.hooksPath .githooks
 uv venv
 uv pip install -e .
+.venv/Scripts/python -m playwright install chromium --no-shell
 .venv/Scripts/python -m xianyubao
 .venv/Scripts/python -m unittest discover -s tests -v
 git diff --cached --check
