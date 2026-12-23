@@ -72,6 +72,18 @@ class Agent:
                 raise ValueError("复核时不能更改分组")
             job=self.save(job,9,snapshot=latest,**revised["products"][job["title"]])
         if job["step"]==5:
+            if req.get("action")=="regroup":
+                rows=req["rows"]
+                specs=job["snapshot"]["specs"]
+                if [r["spec"] for r in rows[:len(specs)]]!=specs:
+                    raise ValueError("原规格已变化，请刷新后重试")
+                result=classify(job["snapshot"],self.model)
+                updated=[dict(r) for r in rows]
+                for row,proposal in zip(updated,result["proposal"]):
+                    row["group"]=proposal["group"]
+                result.update(proposal=updated,shop=req["shop"])
+                self.save(job,5,**result)
+                return
             if req.get("action")!="split":
                 return
             accepted=split(job,req["rows"],req["shop"])

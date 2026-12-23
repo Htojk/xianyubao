@@ -11,7 +11,7 @@
 | 任务列表、进度和恢复 | `ui/tasks.py`、`ui/progress.py` → `worker/tasks.py`，任务持久化在 `adapters/jobs.py` |
 | 自动执行与旧任务 | 新任务走 `workflow/agent.py` 的 Agent，旧版逐步操作走 `workflow/steps.py` 的 advance。先查任务的 auto、step 和 rev |
 | 登录、采集和预览 N02–N03 | `adapters/browser.py`、`adapters/source.py`、`adapters/thumbnails.py`、`ui/capture.py` |
-| 规格拆分与确认 N04–N05 | `domain/classify.py`、`ui/review.py`、`domain/sale.py` |
+| 规格拆分与确认 N04–N05 | `domain/grouping.py`、`domain/classify.py`、`ui/review.py`、`domain/sale.py`，见[规格拆分策略](grouping.md) |
 | 模型配置与调用 | `ui/model_settings.py`、`adapters/model.py` |
 | 图片、文案和发布适配 | `adapters/photos.py`、`domain/copy.py`、`adapters/publish.py` |
 

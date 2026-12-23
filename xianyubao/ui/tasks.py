@@ -159,6 +159,7 @@ class Tasks(QWidget):
             self.drafts[self.editing]=(self.split_review.values(),self.split_review.shop.text())
             self.editing=None
         self.info.clear()
+        self.heading.setToolTip("")
         self.split_review.hide()
         self.account.hide()
         self.editor.show()
@@ -166,6 +167,7 @@ class Tasks(QWidget):
         self.heading.setText(f"N{n:02d}   {STEPS[n]}   {j.get('variant','')[:40]}" if n in STEPS else
                              "货源详情" if n==19 else "已拆分，请选择下方规格任务" if n==0 else "任务队列")
         self.thumbs.clear()
+        self.thumbs.setVisible(bool(j.get("images")) and n not in (5,7))
         if j.get("images"):
             from PySide6.QtGui import QPixmap, QPainter
             from PySide6.QtCore import Qt
@@ -318,8 +320,12 @@ class Tasks(QWidget):
         if n in (5,7):
             self.heading.setText(("确认规格拆分" if n==5 else "采购条件有变化")+"  ·  "+j["title"][:32])
             self.hint.setTextFormat(Qt.TextFormat.PlainText)
-            self.hint.setText("来源："+snap["title"][:90]+"\n"+j.get("origin","")+
-                "。相同产品名合并为一条，清空产品名排除。请核对单件运费、价格与库存，包邮填 0。")
+            if n==5:
+                self.extra.setText("重新分组")
+                self.extra.show()
+            self.heading.setToolTip(snap["title"])
+            self.hint.setText((j.get("origin","")+"   ·   点击组名展开，按 Ctrl 多选规格调整分组。"
+                               if n==5 else "")+"双击修改采购条件，包邮填 0。")
             self.editing=(j["id"],j.get("rev"))
             if self.editing in self.drafts:
                 rows,shop=self.drafts[self.editing]
@@ -367,6 +373,12 @@ class Tasks(QWidget):
             n=j["step"]
             if n in (5,7):
                 req.update(action="split",rows=self.split_review.values(),shop=self.split_review.shop.text())
+            if n==5 and not confirm:
+                from PySide6.QtWidgets import QMessageBox
+                if QMessageBox.question(self,"重新分组","以当前规则和模型重新分组？将重置原规格的分组和排除选择，保留采购条件和补录行。",
+                        QMessageBox.Yes | QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
+                    return
+                req["action"]="regroup"
             if n==13:
                 req.update(action="publish" if confirm else "refill",account=self.account.text().strip())
             if n==6:

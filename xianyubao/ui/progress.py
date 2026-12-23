@@ -101,6 +101,9 @@ class Progress(QWidget):
         from .capture import CaptureView
         self.capture=CaptureView()
         self.pages.addWidget(self.capture)
+        from .review import SplitReview
+        self.group_history=SplitReview(history=True)
+        self.pages.addWidget(self.group_history)
         layout.addWidget(self.pages,1)
 
     def show_family(self,rows,key=None):
@@ -154,6 +157,10 @@ class Progress(QWidget):
             return
         if history:
             parent=next((r for r in self.rows if "parent" not in r),j)
+            if index==1 and parent.get("products"):
+                self.group_history.load(parent)
+                self.pages.setCurrentWidget(self.group_history)
+                return
             self.detail.setPlainText(summary(j,parent,index))
         self.pages.setCurrentIndex(int(history))
 

@@ -27,6 +27,19 @@ class Automatic(TestCase):
             setattr(self,name,ctx.start())
             self.addCleanup(ctx.stop)
 
+    def test_regroup(self):
+        self.agent.run("p")
+        parent=self.agent.find("p")
+        rows=[dict(r,group="手工分组",shipping="2") for r in parent["proposal"]]
+        rows.append(dict(spec="新增",group="手工分组"))
+        self.agent.run("p",dict(rev=parent["rev"],action="regroup",rows=rows,shop="店"))
+        updated=self.agent.find("p")
+        self.assertEqual(updated["step"],5)
+        self.assertEqual(updated["proposal"][0]["shipping"],"2")
+        self.assertNotEqual(updated["proposal"][0]["group"],"手工分组")
+        self.assertEqual(updated["proposal"][-1],rows[-1])
+        self.assertEqual(len(self.db.all()),1)
+
     def test_two_gates(self):
         a=self.agent
         a.run("p")
