@@ -68,6 +68,12 @@ def advance(job, data, browser, jobs):
                 browser.open("https://www.goofish.com/publish")
                 return current
             form(browser,current,True)
+        elif n == 13:
+            from ..adapters.publish import form, approve
+            if not data["confirm"]:
+                return dict(current,step=12)
+            page = form(browser,current)
+            current.update(approve(page,data["text"]))
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1

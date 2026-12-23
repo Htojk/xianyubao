@@ -17,6 +17,13 @@ def verify(values, job, count, incomplete):
         raise ValueError("标题不一致")
 
 
+def approve(page, account):
+    import time
+    if not account.strip() or account.strip() not in page.locator("body").inner_text():
+        raise ValueError("请确认登录账号昵称在页面可见并输入相同昵称")
+    return dict(account=account.strip(), approved_at=time.time())
+
+
 def form(browser, job, fill=False):
     page = browser.pages.get(PUBLISH)
     if not page or page.is_closed() or page.url.split("?")[0].rstrip("/") != PUBLISH:
