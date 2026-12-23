@@ -1,0 +1,38 @@
+import json
+import sqlite3
+
+
+class Jobs:
+    def __init__(self, root):
+        root.mkdir(exist_ok=True, parents=True)
+        self.root = root
+        # Keep the N01 schema initialization under its existing owner.
+        self.db = sqlite3.connect(root / "work.sqlite")
+        self.db.execute("CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, rev INTEGER, data TEXT)")
+        self.sync()
+
+    def sync(self):
+        source = self.root / "data.sqlite"
+        if not source.exists():
+            return
+        db = sqlite3.connect(source)
+        try:
+            with self.db:
+                for key, url, item in db.execute("SELECT id,url,source_id FROM tasks"):
+                    self.add(dict(id=key, url=url, source=item, step=2))
+        finally:
+            db.close()
+
+    def add(self, data):
+        self.db.execute("INSERT OR IGNORE INTO jobs VALUES (?,0,?)", (data["id"], json.dumps(data)))
+
+    def all(self):
+        return [dict(json.loads(data), rev=rev) for rev, data in
+                self.db.execute("SELECT rev,data FROM jobs ORDER BY rowid DESC")]
+
+    def save(self, data):
+        with self.db:
+            changed = self.db.execute("UPDATE jobs SET rev=rev+1,data=? WHERE id=? AND rev=?",
+                                      (json.dumps(data), data["id"], data["rev"]))
+            if not changed.rowcount:
+                raise ValueError("任务已更新，请刷新")

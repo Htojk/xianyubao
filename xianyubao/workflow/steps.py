@@ -1,0 +1,25 @@
+from langgraph.graph import StateGraph, START, END
+from .graphs import IMPORT, LISTING
+
+
+def advance(job, data, browser, jobs):
+    n = job["step"]
+    name = (IMPORT + LISTING)[n - 1]
+
+    def run(state):
+        current = state.copy()
+        if n == 2:
+            if not browser.session(current["url"], data.get("confirm")):
+                return current
+        else:
+            raise ValueError("此节点尚未开放")
+        current["step"] += 1
+        return current
+
+    graph = StateGraph(dict)
+    graph.add_node(name, run)
+    graph.add_edge(START, name)
+    graph.add_edge(name, END)
+    result = graph.compile().invoke(job)
+    if result != job:
+        jobs.save(result)

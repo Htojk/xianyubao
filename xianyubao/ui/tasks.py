@@ -1,0 +1,88 @@
+import json
+import sys
+from PySide6.QtCore import QProcess
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+                               QListWidget, QPlainTextEdit, QSplitter)
+
+STEPS = {2: "登录核对"}
+
+
+class Tasks(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.jobs = []
+        self.proc = QProcess(self)
+        self.proc.readyReadStandardOutput.connect(self.receive)
+        self.proc.finished.connect(lambda: self.unlock("任务进程已退出，请刷新"))
+        layout = QVBoxLayout(self)
+        split = QSplitter()
+        self.listing = QListWidget()
+        self.listing.currentRowChanged.connect(self.render)
+        split.addWidget(self.listing)
+        pane = QWidget()
+        right = QVBoxLayout(pane)
+        self.hint = QLabel()
+        self.hint.setWordWrap(True)
+        self.editor = QPlainTextEdit()
+        self.info = QLabel()
+        self.info.setWordWrap(True)
+        for w in (self.hint, self.editor, self.info):
+            right.addWidget(w)
+        buttons = QHBoxLayout()
+        self.refresh = QPushButton("刷新队列")
+        self.extra = QPushButton("打开商品")
+        self.ok = QPushButton("确认并继续")
+        for b in (self.refresh, self.extra, self.ok):
+            buttons.addWidget(b)
+        right.addLayout(buttons)
+        split.addWidget(pane)
+        split.setSizes([250, 600])
+        layout.addWidget(split)
+        self.refresh.clicked.connect(lambda: self.send({}))
+        self.extra.clicked.connect(lambda: self.submit(False))
+        self.ok.clicked.connect(lambda: self.submit(True))
+        self.render()
+
+    def current(self):
+        i = self.listing.currentRow()
+        return self.jobs[i] if 0 <= i < len(self.jobs) else {}
+
+    def render(self, *_):
+        j = self.current()
+        n = j.get("step")
+        self.extra.setVisible(n == 2)
+        self.ok.setEnabled(n in STEPS)
+        self.editor.setReadOnly(True)
+        self.hint.setText("先打开商品，在专用窗口完成登录并核对账号和商品，再确认。"
+                          if n == 2 else "刷新队列后选择商品")
+        self.editor.setPlainText(j.get("url", ""))
+
+    def submit(self, confirm):
+        j = self.current()
+        if j:
+            self.send(dict(id=j["id"], rev=j["rev"], confirm=confirm,
+                           text=self.editor.toPlainText()))
+
+    def send(self, req):
+        self.setEnabled(False)
+        self.info.setText("正在处理，请稍候…")
+        if self.proc.state() == QProcess.ProcessState.NotRunning:
+            self.proc.start(sys.executable, ["-m", "xianyubao.worker.tasks"])
+        self.proc.write((json.dumps(req) + "\n").encode())
+
+    def unlock(self, message):
+        self.setEnabled(True)
+        self.info.setText(message)
+
+    def receive(self):
+        while self.proc.canReadLine():
+            result = json.loads(bytes(self.proc.readLine()))
+            self.unlock(result["message"])
+            if result["message"]:
+                continue
+            key = self.current().get("id")
+            self.listing.clear()
+            self.jobs = result["jobs"]
+            for j in self.jobs:
+                self.listing.addItem(f"{j['source']} · {STEPS.get(j['step'], '待处理')}")
+            self.listing.setCurrentRow(next((i for i,j in enumerate(self.jobs) if j["id"] == key), 0))

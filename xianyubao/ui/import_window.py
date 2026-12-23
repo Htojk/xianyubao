@@ -77,5 +77,17 @@ class ImportWindow(QWidget):
 def main():
     app = QApplication(sys.argv)
     window = ImportWindow()
-    window.show()
+    from PySide6.QtWidgets import QTabWidget
+    from .tasks import Tasks
+    tabs = QTabWidget()
+    tasks = Tasks()
+    tabs.addTab(window, "导入")
+    tabs.addTab(tasks, "任务")
+    tabs.setWindowTitle("闲鱼宝")
+    tabs.resize(1020, 680)
+    tabs.show()
+    def shutdown():
+        tasks.proc.closeWriteChannel()
+        tasks.proc.waitForFinished(4000)
+    app.aboutToQuit.connect(shutdown)
     sys.exit(app.exec())
