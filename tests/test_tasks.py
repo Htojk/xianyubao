@@ -12,6 +12,18 @@ from xianyubao.adapters.imports import persist
 
 
 class Queue(TestCase):
+    def test_login_does_not_require_task_or_save_edits(self):
+        app=QApplication.instance() or QApplication([])
+        tasks=Tasks()
+        sent=[]
+        tasks.send=sent.append
+        tasks.editor.setPlainText("未提交的修改")
+        tasks.login.click()
+        self.assertEqual(sent,[{"action":"login1688"}])
+        self.assertEqual(tasks.editor.toPlainText(),"未提交的修改")
+        tasks.close()
+        app.processEvents()
+
     def test_worker(self):
         app=QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LOCALAPPDATA=tmp):

@@ -20,7 +20,10 @@ def main():
             try:
                 req = json.loads(line)
                 jobs.sync()
-                if "id" in req:
+                if req.get("action") == "login1688":
+                    browser.login()
+                    message = "已打开 1688 官方登录入口，可能跳转至淘宝。登录后点击「打开商品」重新载入，再核对商品。"
+                elif "id" in req:
                     job = next((j for j in jobs.all() if j["id"] == req["id"]), None)
                     if not job or job["rev"] != req.get("rev"):
                         raise ValueError("请刷新任务")

@@ -12,6 +12,19 @@ class Browser:
         self.blocked = False
         self.ctx = self.driver = None
         self.pages = {}
+        self.login_page = None
+
+    def login(self):
+        # A user-initiated navigation in the same persistent context as the offer.
+        # Never treat loading this page as proof that authentication succeeded.
+        page = self.login_page
+        if self.blocked:
+            raise ValueError("请先在原页面完成验证，回到商品页核对后再继续")
+        if (not page or page.is_closed() or
+                urlsplit(page.url).hostname not in {"login.taobao.com", "login.1688.com"}):
+            page = self.open("https://login.1688.com/member/signin.htm")
+            self.login_page = page
+        page.bring_to_front()
 
     def action(self, fn):
         if self.blocked:
@@ -37,16 +50,25 @@ class Browser:
                     self.close()
                     raise ValueError("未安装 Chromium，请按开发手册安装专用浏览器")
                 executable = str(tested)
-            self.ctx = self.driver.chromium.launch_persistent_context(
-                self.root / "profile", executable_path=executable,
-                headless=False, no_viewport=True)
+            try:
+                self.ctx = self.driver.chromium.launch_persistent_context(
+                    self.root / "profile", executable_path=executable,
+                    headless=False, no_viewport=True)
+            except Exception as exc:
+                self.close()
+                raise ValueError("专用浏览器启动失败。请先退出其他版本的闲鱼宝，再检查浏览器文件是否完整。") from exc
         if (url in self.pages and not self.pages[url].is_closed()
                 and "goofish.com/publish" in url and self.pages[url].url.split("?")[0].rstrip("/")==url):
             self.pages[url].bring_to_front()
             return self.pages[url]
         page = self.ctx.new_page()
-        response = self.action(lambda: page.goto(url, wait_until="domcontentloaded", timeout=30000))
         self.pages[url] = page
+        try:
+            response = self.action(lambda: page.goto(url, wait_until="domcontentloaded", timeout=30000))
+        except Exception as exc:
+            code = re.search(r"net::ERR_[A-Z0-9_]+", str(exc))
+            reason = code.group() if code else "页面超时或已关闭"
+            raise ValueError(f"打开 {urlsplit(url).hostname} 失败（{reason}），请检查网络及专用窗口。") from exc
         if response and response.status in (403, 429):
             self.blocked = True
             raise ValueError("平台限制访问，已暂停。请稍后人工核实")
@@ -84,3 +106,4 @@ class Browser:
             self.driver.stop()
         self.ctx = self.driver = None
         self.pages.clear()
+        self.login_page = None

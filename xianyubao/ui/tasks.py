@@ -36,10 +36,12 @@ class Tasks(QWidget):
         for w in (self.hint, self.editor, self.info):
             right.addWidget(w)
         buttons = QHBoxLayout()
+        self.login = QPushButton("登录 1688")
+        self.login.clicked.connect(lambda: self.send({"action": "login1688"}))
         self.refresh = QPushButton("刷新队列")
         self.extra = QPushButton("打开商品")
         self.ok = QPushButton("确认并继续")
-        for b in (self.refresh, self.extra, self.ok):
+        for b in (self.refresh, self.login, self.extra, self.ok):
             buttons.addWidget(b)
         right.addLayout(buttons)
         split.addWidget(pane)
@@ -104,7 +106,7 @@ class Tasks(QWidget):
             14:"登记人工发布",15:"进入核验",16:"查找候选",17:"确认本人商品",18:"保存货源"}.get(n,"继续"))
         self.ok.setEnabled(n in STEPS)
         self.editor.setReadOnly(True)
-        self.hint.setText("先打开商品，在专用窗口完成登录并核对账号和商品，再确认。"
+        self.hint.setText("先点「登录 1688」，可用手机扫码。登录完成后点「打开商品」重新载入，核对商品后确认。"
                           if n == 2 else "刷新队列后选择商品")
         self.editor.setPlainText(j.get("url", ""))
 
