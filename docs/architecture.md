@@ -1,6 +1,21 @@
 # 架构地图
 
-入口 python -m xianyubao 启动导入窗口，通过 QProcess 调用 worker.ingest。批次图 workflow.ingest 运行 N01 后结束，待采集任务供后续逐来源调度。--demo 使用独立临时库。
+## 代码入口
+
+下表路径相对 `xianyubao/`。源码启动和打包命令见[开发手册](development.md)。桌面使用 QProcess 调用两个工作进程。打包后由仓库根下的 `packaging/desktop.py` 按 `--ingest` 和 `--tasks` 分派，同一 EXE 也负责启动界面。工作进程标准输出传递协议数据，调试信息不要混入。
+
+| 要改的功能 | 先看这些文件 |
+|---|---|
+| 窗口、工作台、样式 | `ui/shell.py`、`ui/board.py`、`ui/style.py` |
+| 导入与去重 N01 | `ui/import_window.py` → `worker/ingest.py` → `workflow/ingest.py` → `adapters/imports.py` |
+| 任务列表、进度和恢复 | `ui/tasks.py`、`ui/progress.py` → `worker/tasks.py`，任务持久化在 `adapters/jobs.py` |
+| 自动执行与旧任务 | 新任务走 `workflow/agent.py` 的 Agent，旧版逐步操作走 `workflow/steps.py` 的 advance。先查任务的 auto、step 和 rev |
+| 登录、采集和预览 N02–N03 | `adapters/browser.py`、`adapters/source.py`、`adapters/thumbnails.py`、`ui/capture.py` |
+| 规格拆分与确认 N04–N05 | `domain/classify.py`、`ui/review.py`、`domain/sale.py` |
+| 模型配置与调用 | `ui/model_settings.py`、`adapters/model.py` |
+| 图片、文案和发布适配 | `adapters/photos.py`、`domain/copy.py`、`adapters/publish.py` |
+
+## 分层职责
 
 | 路径 | 职责与依赖 |
 |---|---|
@@ -11,7 +26,7 @@
 | xianyubao/adapters | imports.py 实现批次仓储，后续扩展、平台、模型和图片处理，页面选择器集中在平台实现内 |
 | tests | 通过图入口测试行为，真实外部操作默认关闭 |
 
-每个组合一个 thread_id。节点返回变更字段，条件节点每次显式赋 outcome。trace 仅供演示。生产使用异步检查点，提交许可必须由任务进程独立管理。禁止将模拟处理器混入真实工作流。缺少业务实现时显式拒绝，不能用空函数回报成功。
+每个组合一个 thread_id。节点返回变更字段，条件节点每次显式赋 outcome。trace 仅供演示。生产目标是使用异步检查点，提交许可必须由任务进程独立管理。禁止将模拟处理器混入真实工作流。缺少业务实现时显式拒绝，不能用空函数回报成功。
 
 ## 0.6.1 商品采集
 
