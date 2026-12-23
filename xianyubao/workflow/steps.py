@@ -81,6 +81,10 @@ def advance(job, data, browser, jobs):
                 return dict(current,step=12)
             approve(form(browser,current),current["account"])
             current["attempt"] = uuid.uuid4().hex
+        elif n == 15:
+            if not current.get("attempt"):
+                raise ValueError("缺少发布意图")
+            current["outcome"]="unknown"
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1

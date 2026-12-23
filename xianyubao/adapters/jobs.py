@@ -10,6 +10,10 @@ class Jobs:
         self.db = sqlite3.connect(root / "work.sqlite")
         self.db.execute("CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, rev INTEGER, data TEXT)")
         self.db.execute("CREATE TABLE IF NOT EXISTS attempts(token TEXT PRIMARY KEY, job TEXT UNIQUE, combination TEXT UNIQUE)")
+        with self.db:
+            for job in self.all():
+                if job["step"] == 15:
+                    self.save(dict(job,step=16,outcome="unknown"))
         self.sync()
 
     def sync(self):
@@ -34,6 +38,8 @@ class Jobs:
     def save(self, data):
         with self.db:
             if data["step"] == 15:
+                if any(j["step"] in (15,16,17) for j in self.all()):
+                    raise ValueError("先核验已有未决发布任务")
                 try:
                     self.db.execute("INSERT INTO attempts VALUES(?,?,?)",
                                     (data["attempt"],data["id"],json.dumps([data["source"],data["sku"] or data["variant"]])))
