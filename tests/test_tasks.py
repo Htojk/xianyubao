@@ -1,0 +1,40 @@
+import os
+import tempfile
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+
+os.environ["QT_QPA_PLATFORM"]="offscreen"
+from PySide6.QtWidgets import QApplication
+from PySide6.QtTest import QTest
+from xianyubao.ui.tasks import Tasks
+from xianyubao.adapters.imports import persist
+
+
+class Queue(TestCase):
+    def test_worker(self):
+        app=QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,LOCALAPPDATA=tmp):
+            path=Path(tmp)/"XianhuoTai/data.sqlite"
+            persist(path,"batch",[dict(line=1,source="123",url="https://detail.1688.com/offer/123.html")])
+            tasks=Tasks()
+            try:
+                tasks.refresh.click()
+                for _ in range(300):
+                    if tasks.isEnabled():
+                        break
+                    QTest.qWait(50)
+                self.assertEqual(tasks.current()["step"],2)
+                self.assertTrue(tasks.ok.isEnabled())
+                tasks.ok.click()
+                for _ in range(100):
+                    if tasks.isEnabled():
+                        break
+                    QTest.qWait(50)
+                self.assertIn("会话已关闭",tasks.info.text())
+                self.assertEqual(tasks.current()["step"],2)
+            finally:
+                tasks.proc.closeWriteChannel()
+                tasks.proc.waitForFinished(5000)
+                tasks.close()
+                app.processEvents()

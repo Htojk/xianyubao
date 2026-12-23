@@ -1,3 +1,7 @@
+import os
+for key in ("LANGSMITH_TRACING","LANGCHAIN_TRACING","LANGCHAIN_TRACING_V2"):
+    os.environ[key]="false"
+
 from unittest import TestCase
 from unittest.mock import Mock
 from xianyubao.workflow.steps import advance
