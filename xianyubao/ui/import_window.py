@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 class ImportWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("闲鱼宝 · 商品导入 0.3.0")
+        self.setWindowTitle("闲鱼宝 · 商品导入 0.3.1")
         self.resize(820, 540)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("1688 商品链接 · 每行一条，支持电脑端和手机端，自动忽略空行"))
@@ -97,7 +97,7 @@ def main():
     tabs.setTabText(1, "任务与货源")
     tabs.currentChanged.connect(lambda index: tasks.send({}) if index==1 and tasks.isEnabled() and not tasks.jobs else None)
     window.process.finished.connect(lambda *_: tasks.send({}) if tasks.isEnabled() else None)
-    tabs.setWindowTitle("闲鱼宝   /   0.3.0")
+    tabs.setWindowTitle("闲鱼宝   /   0.3.1")
     tabs.resize(1020, 680)
     tabs.show()
     def shutdown():
