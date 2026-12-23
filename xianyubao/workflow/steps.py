@@ -74,6 +74,13 @@ def advance(job, data, browser, jobs):
                 return dict(current,step=12)
             page = form(browser,current)
             current.update(approve(page,data["text"]))
+        elif n == 14:
+            from ..adapters.publish import form, approve
+            import time, uuid
+            if not data["confirm"] or time.time()-current["approved_at"]>300:
+                return dict(current,step=12)
+            approve(form(browser,current),current["account"])
+            current["attempt"] = uuid.uuid4().hex
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1

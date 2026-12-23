@@ -9,6 +9,7 @@ class Jobs:
         # Keep the N01 schema initialization under its existing owner.
         self.db = sqlite3.connect(root / "work.sqlite")
         self.db.execute("CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, rev INTEGER, data TEXT)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS attempts(token TEXT PRIMARY KEY, job TEXT UNIQUE, combination TEXT UNIQUE)")
         self.sync()
 
     def sync(self):
@@ -32,6 +33,12 @@ class Jobs:
 
     def save(self, data):
         with self.db:
+            if data["step"] == 15:
+                try:
+                    self.db.execute("INSERT INTO attempts VALUES(?,?,?)",
+                                    (data["attempt"],data["id"],json.dumps([data["source"],data["sku"] or data["variant"]])))
+                except sqlite3.IntegrityError:
+                    raise ValueError("已登记发布，请先核对原记录")
             if data["step"] == 0:
                 for i, (name, sku) in enumerate(data["variants"].items()):
                     child = dict(data, id=f"{data['id']}-{i}", parent=data["id"],
