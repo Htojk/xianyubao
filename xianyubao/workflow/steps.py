@@ -36,6 +36,9 @@ def advance(job, data, browser, jobs):
             if not data["confirm"]:
                 return dict(current, step=7)
             current["prices"] = quote(current["costs"],data["text"])
+        elif n == 9:
+            from ..domain.copy import compose
+            current["draft"] = compose(current)
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1

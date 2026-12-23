@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -102,6 +102,11 @@ class Tasks(QWidget):
                 self.editor.clear()
                 self.hint.setText(str(exc))
             self.info.setText("整单成本："+"  ".join(f"{q}件 {money(c)} 元" for q,c in j["costs"].items()))
+
+        if n == 9:
+            from ..domain.quotes import money
+            self.hint.setText("确认整单预计利润后，使用本地模板生成文案。")
+            self.editor.setPlainText("\n".join(f"{q}件 售价 {money(p)} 元，预计利润 {money(p-j['costs'][q])} 元" for q,p in j["prices"].items()))
 
     def submit(self, confirm):
         j = self.current()
