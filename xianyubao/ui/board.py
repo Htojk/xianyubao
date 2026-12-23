@@ -45,10 +45,19 @@ def label(text, name="muted"):
 class Accounts(QDialog):
     def __init__(self, parent, tasks):
         super().__init__(parent)
-        self.setWindowTitle("设置 · 平台账号")
+        from PySide6.QtWidgets import QTabWidget
+        from .model_settings import ModelSettings
+        self.setWindowTitle("设置")
         self.setMinimumWidth(520)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(26,24,26,24)
+        outer = QVBoxLayout(self)
+        tabs=QTabWidget()
+        outer.addWidget(tabs)
+        login=QWidget()
+        self.ai=ModelSettings(tasks)
+        tabs.addTab(login,"平台账号")
+        tabs.addTab(self.ai,"大模型")
+        layout = QVBoxLayout(login)
+        layout.setContentsMargins(18,12,18,12)
         layout.setSpacing(16)
         layout.addWidget(label("平台登录","heading"))
         layout.addWidget(label("在专用浏览器完成认证，铺货时会沿用同一登录会话。"))
@@ -77,8 +86,9 @@ class Accounts(QDialog):
         layout.addWidget(self.status)
         close = QPushButton("关闭设置")
         close.clicked.connect(self.accept)
-        layout.addWidget(close)
+        outer.addWidget(close)
         tasks.notice.connect(self.done_login)
+        tasks.model_notice.connect(self.ai.status.setText)
 
     def login(self, tasks, action):
         if not tasks.isEnabled():

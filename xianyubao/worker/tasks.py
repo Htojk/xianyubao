@@ -7,6 +7,7 @@ for key in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
     os.environ[key] = "false"
 
 from ..adapters.browser import Browser
+from ..adapters.model import Model
 from ..adapters.jobs import Jobs
 from ..workflow.steps import advance
 
@@ -14,13 +15,28 @@ from ..workflow.steps import advance
 def main():
     jobs = Jobs(Path(os.environ["LOCALAPPDATA"]) / "XianhuoTai")
     browser = Browser(jobs.root)
+    model=Model(jobs.root)
     try:
         for line in sys.stdin.buffer:
             message = ""
+            req = {}
+            extra = {}
             try:
                 req = json.loads(line)
                 jobs.sync()
-                if req.get("action") == "login1688":
+                if req.get("action") in ("save","test"):
+                    extra["model_notice"]=True
+                    model.configure(req)
+                    extra["config"]=model.public()
+                    message="已保存，密钥由 Windows 当前用户加密保护。"
+                    if req["action"]=="test":
+                        reply=model.ask('只返回 {"ok":true}',{})
+                        if reply is None or reply.get("ok") is not True:
+                            raise ValueError("设置已保存。请先启用模型并确认支持 JSON 输出")
+                        message="设置已保存，模型连接测试通过。"
+                elif not req:
+                    extra["config"]=model.public()
+                elif req.get("action") == "login1688":
                     browser.login()
                     message = "已打开 1688 官方登录入口，可能跳转至淘宝。登录后点击「打开商品」重新载入，再核对商品。"
                 elif req.get("action") == "loginGoofish":
@@ -35,7 +51,7 @@ def main():
                 message = str(exc)
             except Exception as exc:
                 message = f"{type(exc).__name__}：请检查浏览器、页面或数据目录，当前步骤未确认"
-            print(json.dumps(dict(jobs=jobs.all(), message=message)), flush=True)
+            print(json.dumps(dict(jobs=jobs.all(), message=message,**extra)), flush=True)
     finally:
         browser.close()
         jobs.db.close()

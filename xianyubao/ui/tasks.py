@@ -8,6 +8,8 @@ STEPS = {18: "保存映射", 17: "核对详情链接", 16: "核验结果", 15: "
 
 
 class Tasks(QWidget):
+    settings_received = Signal(dict)
+    model_notice = Signal(str)
     loaded = Signal(list)
     notice = Signal(str)
     def __init__(self):
@@ -252,6 +254,13 @@ class Tasks(QWidget):
     def receive(self):
         while self.proc.canReadLine():
             result = json.loads(bytes(self.proc.readLine()))
+            if "config" in result:
+                self.settings_received.emit(result["config"])
+            if result.get("model_notice"):
+                self.setEnabled(True)
+                self.info.clear()
+                self.model_notice.emit(result["message"])
+                continue
             self.unlock(result["message"])
             if result["message"]:
                 continue
