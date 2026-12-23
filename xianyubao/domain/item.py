@@ -3,7 +3,8 @@ from urllib.parse import parse_qs, urlsplit
 
 
 def confirm_item(job, text):
-    if not all(v in text for v in (job["account"],job["variant"],job["title"][:8])):
+    specs=[row["spec"] for row in job.get("members",[])] or [job["variant"]]
+    if not all(v in text for v in [job["account"],job["title"][:8],*specs]):
         raise ValueError("详情的账号、规格或商品名未匹配，不予绑定")
 
 

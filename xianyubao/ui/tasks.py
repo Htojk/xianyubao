@@ -2,7 +2,7 @@ import json
 import sys
 from PySide6.QtCore import QProcess, Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-                               QListWidget, QPlainTextEdit, QSplitter)
+                               QListWidget, QPlainTextEdit, QSplitter,QLineEdit)
 
 STEPS = {18: "保存映射", 17: "核对详情链接", 16: "核验结果", 15: "人工发布", 14: "登记发布意图", 13: "发布前确认", 12: "填写闲鱼", 11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
@@ -31,13 +31,17 @@ class Tasks(QWidget):
         right.addWidget(self.heading)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
+        from .review import SplitReview
+        self.split_review=SplitReview()
+        self.account=QLineEdit()
+        self.account.setPlaceholderText("核对发布页后输入当前闲鱼昵称")
         self.editor = QPlainTextEdit()
         self.thumbs = QLabel()
         right.addWidget(self.thumbs)
         self.info = QLabel()
         self.info.setTextFormat(Qt.TextFormat.PlainText)
         self.info.setWordWrap(True)
-        for w in (self.hint, self.editor, self.info):
+        for w in (self.hint, self.split_review,self.editor,self.account,self.info):
             right.addWidget(w)
         buttons = QHBoxLayout()
         self.login = QPushButton("登录 1688")
@@ -50,7 +54,7 @@ class Tasks(QWidget):
         right.addLayout(buttons)
         split.addWidget(pane)
         split.setSizes([250, 600])
-        from PySide6.QtWidgets import QLineEdit
+
         self.search = QLineEdit()
         self.search.setPlaceholderText("刷新后按闲鱼 ID、详情链接、1688 ID、店铺或商品名查询，回车搜索")
         self.search.returnPressed.connect(self.lookup)
@@ -87,6 +91,9 @@ class Tasks(QWidget):
         j = self.current()
         n = j.get("step")
         self.info.clear()
+        self.split_review.hide()
+        self.account.hide()
+        self.editor.show()
         self.editor.setPlaceholderText("")
         self.heading.setText(f"N{n:02d}   {STEPS[n]}   {j.get('variant','')}" if n in STEPS else
                              "货源详情" if n==19 else "已拆分，请选择下方规格任务" if n==0 else "任务队列")
@@ -132,7 +139,7 @@ class Tasks(QWidget):
                 j["snapshot"]["title"]+"\n\n"+"\n".join(j["snapshot"].get("specs",[])))
             self.info.setText(" · ".join(j["snapshot"]["evidence"])[:360])
 
-        if n == 5:
+        if n == 5 and not j.get('auto'):
             self.hint.setText("每个规格建立独立任务。请确认下列规格与货源一致。")
             self.editor.setPlainText("\n".join(f"{a} | {b or '编号未知'}" for a,b in j["variants"].items()))
             self.info.setText("已排除："+"、".join(j["excluded"]))
@@ -146,7 +153,7 @@ class Tasks(QWidget):
             self.extra.setVisible(True)
             self.extra.setText("添加本地图片")
 
-        if n == 7:
+        if n == 7 and not j.get('auto'):
             self.hint.setText("按真实报价填写。第一行：收货地区 起批量 库存。其余每行：数量 采购单价 整单运费 其他整单费用。普通只填1件，消耗品填1、3、5、10件。")
             self.editor.setReadOnly(False)
             self.editor.setPlaceholderText("四川 1 50\n1 6.00 4.00 0")
@@ -179,7 +186,7 @@ class Tasks(QWidget):
             self.extra.setVisible(True)
             self.extra.setText("重选图 / 改成本")
 
-        if n == 11:
+        if n == 11 and not j.get('auto'):
             self.extra.setVisible(True)
             self.extra.setText("返回审核")
             self.hint.setText("确认后重新打开货源。对照页面核实规格、库存、地区和采购价，输入 已核对 再确认。若有变化请返回修正。")
@@ -226,6 +233,54 @@ class Tasks(QWidget):
             self.hint.setText("最后核对货源与详情，确认写入本地映射。")
             self.editor.setPlainText("\n".join([j["listing"],j["url"],j["shop"],j["variant"],j["terms"]]))
 
+        if j.get("auto"):
+            self.automatic(j)
+        elif n==2:
+            self.extra.hide()
+            self.ok.setText("开始自动铺货")
+            self.hint.setText("自动读取商品并整理规格，到拆分确认时暂停。")
+
+    def automatic(self,j):
+        n=j["step"]
+        snap=j.get("snapshot",{})
+        self.info.setText(j.get("error",""))
+        self.extra.hide()
+        self.ok.setText("恢复自动处理")
+        if n in (5,7):
+            self.heading.setText(("确认规格拆分" if n==5 else "采购条件有变化")+"  ·  "+j["title"][:32])
+            self.hint.setTextFormat(Qt.TextFormat.PlainText)
+            self.hint.setText("来源："+snap["title"][:90]+"\n"+j.get("origin","")+
+                "。相同产品名合并为一条，清空产品名排除。请核对单件运费、价格与库存，包邮填 0。")
+            self.split_review.load(j)
+            self.split_review.show()
+            self.editor.hide()
+            self.ok.setText("确认拆分并自动准备" if n==5 else "更新采购条件")
+            if n==7:
+                self.info.setText("最新页面："+" · ".join(j["latest"]["evidence"])[:240])
+        elif n==13:
+            self.heading.setText("发布前确认  ·  "+j["title"][:36])
+            self.account.clear()
+            self.account.show()
+            self.hint.setText("请在闲鱼页核对图片、类目、运费和账号。点击下方按钮将实际发布一次，请勿再点网页发布。")
+            self.editor.setReadOnly(True)
+            self.editor.setPlainText(j["terms"]+"\n\n"+j["writer"]+"\n"+j["draft"])
+            self.ok.setText("确认并发布到闲鱼")
+            self.extra.setVisible(True)
+            self.extra.setText("重建表单")
+        elif n==6:
+            self.extra.setVisible(True)
+        elif n==12:
+            self.hint.setText("等待可用发布页。如有必填项缺失，请在浏览器补齐后恢复。请勿手动发布。")
+            self.editor.setReadOnly(True)
+            self.editor.setPlainText(j["draft"])
+        elif n==17:
+            self.ok.setText("核对并保存")
+            self.hint.setText("发布结果不确定，请先人工查在售列表，核对账号和商品后粘贴本人商品链接。禁止重复发布。")
+        elif n==19:
+            self.editor.setReadOnly(True)
+        elif n in (2,3,4):
+            self.hint.setText("如需登录或认证，请在专用浏览器完成后恢复自动处理。")
+
     def submit(self, confirm):
         j = self.current()
         if j.get("step") == 6 and not confirm:
@@ -233,6 +288,19 @@ class Tasks(QWidget):
             paths, _ = QFileDialog.getOpenFileNames(self, "商品图片", "", "图片 (*.jpg *.png *.jpeg *.webp)")
             if paths:
                 self.editor.appendPlainText("\n".join(paths))
+            return
+        if j.get("auto") or j.get("step")==2:
+            req=dict(id=j["id"],rev=j["rev"],confirm=confirm,action="auto")
+            n=j["step"]
+            if n in (5,7):
+                req.update(action="split",rows=self.split_review.values(),shop=self.split_review.shop.text())
+            if n==13:
+                req.update(action="publish" if confirm else "refill",account=self.account.text().strip())
+            if n==6:
+                req.update(images=self.editor.toPlainText())
+            if n==17:
+                req.update(text=self.editor.toPlainText())
+            self.send(req)
             return
         if j:
             self.send(dict(id=j["id"], rev=j["rev"], confirm=confirm,
@@ -254,6 +322,9 @@ class Tasks(QWidget):
     def receive(self):
         while self.proc.canReadLine():
             result = json.loads(bytes(self.proc.readLine()))
+            if "progress" in result:
+                self.info.setText("自动处理中 · "+STEPS[result["progress"]])
+                continue
             if "config" in result:
                 self.settings_received.emit(result["config"])
             if result.get("model_notice"):
@@ -264,8 +335,8 @@ class Tasks(QWidget):
             self.unlock(result["message"])
             if result["message"]:
                 continue
-            key = self.current().get("id")
-            if self.current().get("step")==17 and any(j["id"]==key and j["step"]==17 for j in result["jobs"]):
+            key = result.get("focus",self.current().get("id"))
+            if not self.current().get("auto") and self.current().get("step")==17 and any(j["id"]==key and j["step"]==17 for j in result["jobs"]):
                 if not getattr(self,"refreshing",False):
                     self.info.setText("请核对已打开的详情页，确认无误后再继续")
                     continue
@@ -276,7 +347,9 @@ class Tasks(QWidget):
                 self.listing.addItem(f"{j['source']} {j.get('variant','')} · {STEPS.get(j['step'], '已拆分' if not j['step'] else '已绑定')}")
             self.listing.setCurrentRow(next((i for i,j in enumerate(self.jobs) if j["id"] == key), 0))
             if self.current().get("step")==0:
-                child=next((i for i,j in enumerate(self.jobs) if j.get("parent")==key),None)
+                child=next((i for i,j in enumerate(self.jobs) if j.get("parent")==key and j["step"]==13),None)
+                if child is None:
+                    child=next((i for i,j in enumerate(self.jobs) if j.get("parent")==key),None)
                 if child is not None:
                     self.listing.setCurrentRow(child)
             self.loaded.emit(self.jobs)

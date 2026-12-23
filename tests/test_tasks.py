@@ -38,7 +38,8 @@ class Queue(TestCase):
                     QTest.qWait(50)
                 self.assertEqual(tasks.current()["step"],2)
                 self.assertTrue(tasks.ok.isEnabled())
-                tasks.ok.click()
+                job=tasks.current()
+                tasks.send(dict(id=job["id"],rev=job["rev"],confirm=True))
                 for _ in range(100):
                     if tasks.isEnabled():
                         break

@@ -15,6 +15,12 @@ class ImportToBoard(TestCase):
         with TemporaryDirectory() as tmp, patch.dict(os.environ,LOCALAPPDATA=tmp):
             w=Desktop()
             try:
+                send=w.tasks.send
+                calls=[]
+                def local(req):
+                    calls.append(req)
+                    send({} if req.get("action")=="start" else req)
+                w.tasks.send=local
                 w.board.create.emit()
                 w.importer.links.setPlainText("https://detail.1688.com/offer/321.html")
                 w.importer.button.click()
@@ -23,6 +29,7 @@ class ImportToBoard(TestCase):
                         break
                     QTest.qWait(50)
                 self.assertEqual(w.stack.currentIndex(),1)
+                self.assertTrue(any(r.get("action")=="start" for r in calls))
                 self.assertEqual(w.tasks.current()["source"],"321")
                 self.assertEqual([c.text() for c in w.board.counters],["0","1","0"])
                 w.nav[0].click()

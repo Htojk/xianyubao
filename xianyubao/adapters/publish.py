@@ -26,7 +26,8 @@ def candidates(browser, job):
         except ValueError:
             continue
         text = browser.check(page, "goofish.com")
-        if job["account"] in text and job["variant"] in text:
+        specs=[row["spec"] for row in job.get("members",[])] or [job["variant"]]
+        if job["account"] in text and all(spec in text for spec in specs):
             matches.add(item)
     return sorted(matches)
 

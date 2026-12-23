@@ -83,12 +83,14 @@ class Desktop(QWidget):
             self.board.emptyHint.setText(message)
         if message and self.reload_pending:
             self.reload_pending=False
-            self.tasks.send({})
+            self.tasks.send({"action":"start","ids":sorted(self.new_ids)})
 
     def imported(self, ids):
-        self.new_ids = set(ids)
+        self.new_ids.update(ids)
+        if ids:
+            self.show_page(1)
         if self.tasks.isEnabled():
-            self.tasks.send({})
+            self.tasks.send({"action":"start","ids":sorted(self.new_ids)})
         else:
             self.reload_pending=True
 
@@ -96,7 +98,7 @@ class Desktop(QWidget):
         self.board.update_jobs(jobs)
         if self.reload_pending:
             self.reload_pending=False
-            self.tasks.send({})
+            self.tasks.send({"action":"start","ids":sorted(self.new_ids)})
         elif self.new_ids:
             created = next((j for j in jobs if j["id"] in self.new_ids), None)
             self.new_ids.clear()

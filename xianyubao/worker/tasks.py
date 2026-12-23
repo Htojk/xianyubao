@@ -10,12 +10,16 @@ from ..adapters.browser import Browser
 from ..adapters.model import Model
 from ..adapters.jobs import Jobs
 from ..workflow.steps import advance
+from ..workflow.agent import Agent
 
 
 def main():
     jobs = Jobs(Path(os.environ["LOCALAPPDATA"]) / "XianhuoTai")
     browser = Browser(jobs.root)
     model=Model(jobs.root)
+    def progress(key,n):
+        print(json.dumps(dict(progress=n,key=key)),flush=True)
+    agent=Agent(jobs,browser,model,progress)
     try:
         for line in sys.stdin.buffer:
             message = ""
@@ -42,11 +46,23 @@ def main():
                 elif req.get("action") == "loginGoofish":
                     browser.login_goofish()
                     message = "已打开闲鱼，请在专用窗口完成登录。若已登录，请核对当前账号。"
+                elif req.get("action")=="start":
+                    for key in req["ids"]:
+                        if agent.find(key)["step"]==2:
+                            agent.run(key)
                 elif "id" in req:
                     job = next((j for j in jobs.all() if j["id"] == req["id"]), None)
                     if not job or job["rev"] != req.get("rev"):
                         raise ValueError("请刷新任务")
-                    advance(job, req, browser, jobs)
+                    if job.get("auto") or req.get("action")=="auto":
+                        agent.run(job["id"],req)
+                        if agent.find(job["id"])["step"]==19:
+                            waiting=next((j for j in jobs.all() if j.get("auto") and j["step"]==12 and not j.get("error")),None)
+                            if waiting:
+                                agent.run(waiting["id"])
+                                extra["focus"]=waiting["id"]
+                    else:
+                        advance(job, req, browser, jobs)
             except ValueError as exc:
                 message = str(exc)
             except Exception as exc:

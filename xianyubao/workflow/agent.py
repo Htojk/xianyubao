@@ -1,0 +1,216 @@
+"""Durable agent route. Each node commits its own revision before the next edge."""
+import time
+import uuid
+from hashlib import sha256
+
+from langgraph.graph import StateGraph, START, END
+
+from .graphs import IMPORT, LISTING
+from ..adapters.source import collect
+from ..adapters.photos import prepare
+from ..adapters.publish import PUBLISH, form, approve, candidates
+from ..domain.classify import classify
+from ..domain.sale import split, draft
+from ..domain.item import confirm_item, item_id
+from ..adapters.publish import IMAGES
+
+
+def preview_hash(page):
+    images=page.locator(IMAGES).evaluate_all("""els => els.filter(e=>
+        e.offsetWidth>0 && e.naturalWidth>=60 && e.naturalHeight>=60).map(e=>e.currentSrc)""")
+    return sha256(str(images).encode()).hexdigest()
+
+
+def submit(page,browser,job):
+    # The page may only be submitted from the same invocation that reserved it.
+    button=page.get_by_role("button", name="发布",exact=True)
+    if button.count()!=1 or not button.is_enabled():
+        raise ValueError("未找到唯一可用的发布按钮")
+    def click():
+        if form(browser,job)!=page or preview_hash(page)!=job["preview"]:
+            raise ValueError("表单已切换")
+        approve(page,job["account"])
+        button.click(timeout=6000)
+    browser.action(click)
+
+
+def needs_review(job,latest):
+    old=job["snapshot"]
+    if any(old.get(k)!=latest.get(k) for k in ("title","specs","offers","shop")):
+        return True
+    return latest.get("evidence")!=old.get("evidence") and not any(
+        v.get("price") for v in old.get("offers",{}).values())
+
+
+class Agent:
+    def __init__(self,jobs,browser,model,progress=lambda *_:None):
+        self.jobs,self.browser,self.model,self.progress=jobs,browser,model,progress
+
+    def find(self,key):
+        return next(j for j in self.jobs.all() if j["id"]==key)
+
+    def save(self,j,step,**values):
+        updated=dict(j,step=step,auto=True,error="",**values)
+        self.jobs.save(updated)
+        updated["rev"]+=1
+        return updated
+
+    def run(self,key,req=None):
+        job=self.find(key)
+        req=req or {}
+        if req and req.get("rev")!=job["rev"]:
+            raise ValueError("任务已经变化，请刷新")
+        if job["step"]==7:
+            original=[r["spec"] for r in job["members"]]
+            if [r["spec"] for r in req["rows"]]!=original:
+                raise ValueError("原规格已变化，请重新核对")
+            latest=job["latest"]
+            if latest["specs"] and not set(original)<=set(latest["specs"]):
+                raise ValueError("原规格已下架，不能发布")
+            revised=split(dict(job,snapshot=dict(latest,specs=original)),req["rows"],job["shop"])
+            if list(revised["products"])!=[job["title"]]:
+                raise ValueError("复核时不能更改分组")
+            job=self.save(job,9,snapshot=latest,**revised["products"][job["title"]])
+        if job["step"]==5:
+            if req.get("action")!="split":
+                return
+            accepted=split(job,req["rows"],req["shop"])
+            self.jobs.save(accepted)
+            keys=[j["id"] for j in self.jobs.all() if j.get("parent")==key]
+            for child in reversed(keys):
+                self.run(child)
+            return
+        if job["step"]==13 and req.get("action")!="publish":
+            if req.get("action")!="refill":
+                return
+            job=self.save(job,11)
+        if job["step"] in (0,19):
+            return
+        b=self.browser
+        ticket=None
+        # Call-scoped ticket cannot be reconstructed from a checkpoint.
+        def node(j):
+            nonlocal ticket
+            n=j["step"]
+            self.progress(j["id"],n)
+            if n==2:
+                p=b.pages.get(j["url"])
+                if not p or p.is_closed():
+                    p=b.open(j["url"])
+                else:
+                    p.bring_to_front()
+                    if not b.blocked:
+                        b.action(lambda:p.reload(wait_until="domcontentloaded"))
+                p.wait_for_timeout(2000)
+                b.session(j["url"],True)
+                return self.save(j,3)
+            if n==3:
+                snap=collect(b,j["url"])
+                return self.save(j,4,snapshot=snap)
+            if n==4:
+                return self.save(j,5,**classify(j["snapshot"],self.model))
+            if n==6:
+                photos=j["snapshot"]["photos"]
+                text=req.get("images") or "\n".join(photos[2:11] or photos[:2])
+                paths=prepare(text,b,self.jobs.root/"images")
+                return self.save(j,9,images=paths)
+            if n==9:
+                text,how=draft(j,self.model)
+                return self.save(j,11,draft=text,writer=how)
+            if n==11:
+                p=b.open(j["url"])
+                p.wait_for_timeout(2000)
+                latest=collect(b,j["url"])
+                if needs_review(j,latest):
+                    return self.save(j,7,latest=latest)
+                return self.save(j,12)
+            if n==12:
+                if any(x["id"]!=j["id"] and x["step"] in range(13,18)
+                       for x in self.jobs.all()):
+                    return j
+                page=b.pages.get(PUBLISH)
+                if getattr(b,"owner",None)!=key or not page or page.is_closed():
+                    if page and not page.is_closed() and page.url.split("?")[0].rstrip("/")==PUBLISH:
+                        raise ValueError("请关闭其他商品的旧表单再继续")
+                    b.open(PUBLISH)
+                    b.owner=key
+                    b.pages[PUBLISH].wait_for_timeout(2000)
+                page=form(b,j,True)
+                return self.save(j,13,preview=preview_hash(page),prepared_at=time.time())
+            if n==13:
+                if req.get("action")!="publish" or req.get("confirm") is not True:
+                    raise ValueError("缺少本次发布授权")
+                page=form(b,j)
+                if time.time()-j.get("prepared_at",0)>600 or preview_hash(page)!=j.get("preview"):
+                    raise ValueError("图片已变化或预览已过期，请重建表单后重新确认")
+                auth=approve(page,req["account"])
+                if page.get_by_role("button",name="发布",exact=True).count()!=1:
+                    raise ValueError("请核实发布页按钮及必填项，未提交")
+                return self.save(j,14,**auth)
+            if n==14:
+                if req.get("action")!="publish" or time.time()-j["approved_at"]>120:
+                    return self.save(j,13)
+                page=form(b,j)
+                approve(page,j["account"])
+                known=candidates(b,j)
+                ticket=uuid.uuid4().hex
+                return self.save(j,15,attempt=ticket,known=known)
+            if n==15:
+                if ticket and j["attempt"]==ticket:
+                    ticket=None
+                    try:
+                        page=form(b,j)
+                        submit(page,b,j)
+                        page.wait_for_timeout(4000)
+                    except Exception:
+                        # A timeout is never permission to click again.
+                        pass
+                return self.save(j,16,outcome="unknown")
+            if n==16:
+                ids=sorted(set(candidates(b,j))-set(j.get("known",[])))
+                for page in b.ctx.pages if b.ctx and len(ids)==1 else []:
+                    try:
+                        if item_id(page.url)!=ids[0]:
+                            continue
+                        confirm_item(j,b.check(page,"goofish.com"))
+                        if page==b.pages.get(PUBLISH) or page.opener==b.pages.get(PUBLISH):
+                            return self.save(j,18,item=ids[0],listing="https://www.goofish.com/item?id="+ids[0],outcome="confirmed")
+                    except ValueError:
+                        continue
+                return self.save(j,17,candidates=ids)
+            if n==17:
+                item=item_id(req["text"])
+                url="https://www.goofish.com/item?id="+item
+                page=b.open(url)
+                page.wait_for_timeout(1800)
+                if item_id(page.url)!=item:
+                    raise ValueError("商品链接已变化")
+                confirm_item(j,b.check(page,"goofish.com"))
+                return self.save(j,18,item=item,listing=url,outcome="confirmed")
+            if n==18 and j.get("outcome")=="confirmed":
+                return self.save(j,19)
+            raise ValueError("请在任务页处理异常")
+
+        graph=StateGraph(dict)
+        names=IMPORT+LISTING
+        routes={i:names[i-1] for i in (2,3,4,6,9,11,12,13,14,15,16,17,18)}
+        for i,name in routes.items():
+            graph.add_node(name,node)
+            graph.add_conditional_edges(name,lambda state,src=i:
+                END if state["step"] in (0,5,7,13,17,19,src) else routes[state["step"]])
+        graph.add_conditional_edges(START,lambda state:routes[state["step"]])
+        try:
+            graph.compile().invoke(job)
+        except Exception as exc:
+            current=self.find(key)
+            if current["step"] in (0,19):
+                return
+            message=str(exc) if isinstance(exc,ValueError) else f"{type(exc).__name__}，请检查页面后继续"
+            current.update(auto=True,error=message)
+            if current["step"]==3:
+                current["step"]=2
+            if current["step"]==15:
+                current["step"]=16
+            if current["step"]==14:
+                current["step"]=13
+            self.jobs.save(current)
