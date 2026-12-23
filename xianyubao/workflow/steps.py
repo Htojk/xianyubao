@@ -27,6 +27,10 @@ def advance(job, data, browser, jobs):
         elif n == 6:
             from ..adapters.photos import prepare
             current["images"] = prepare(data["text"], browser, jobs.root / "images")
+        elif n == 7:
+            from ..domain.cost import costs
+            current["costs"] = costs(data["text"])
+            current["terms"] = data["text"]
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1

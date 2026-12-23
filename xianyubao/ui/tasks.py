@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -81,6 +81,13 @@ class Tasks(QWidget):
             self.editor.setPlainText("\n".join(j.get("images",j["snapshot"]["photos"][2:11])))
             self.extra.setVisible(True)
             self.extra.setText("添加本地图片")
+
+        if n == 7:
+            self.hint.setText("按真实报价填写。第一行：收货地区 起批量 库存。其余每行：数量 采购单价 整单运费 其他整单费用。普通只填1件，消耗品填1、3、5、10件。")
+            self.editor.setReadOnly(False)
+            self.editor.setPlaceholderText("四川 1 50\n1 6.00 4.00 0")
+            self.editor.setPlainText(j.get("terms",""))
+            self.info.setText(" · ".join(j["snapshot"]["evidence"])[:300])
 
     def submit(self, confirm):
         j = self.current()
