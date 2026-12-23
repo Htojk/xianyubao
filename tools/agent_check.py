@@ -8,6 +8,7 @@ from xianyubao.ui.style import STYLE
 from unittest.mock import patch
 
 
+@patch("xianyubao.workflow.agent.DRAFT_ONLY",False)
 def test(root,ctx):
     hits=[]
     def route(r):

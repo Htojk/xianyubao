@@ -130,7 +130,7 @@ class Board(QWidget):
         bar.setContentsMargins(28,22,28,22)
         titles = QVBoxLayout()
         titles.addWidget(label("从 1688 铺货到闲鱼","heroTitle"))
-        titles.addWidget(label("批量导入链接，整理规格与图片，核算售价后发布。","heroSub"))
+        titles.addWidget(label("确认分组后自动配图、核价并生成本地文案，暂不发布。","heroSub"))
         bar.addLayout(titles,1)
         start = named(QPushButton(icon("plus"),"  新建铺货"),"start")
         start.clicked.connect(self.create.emit)

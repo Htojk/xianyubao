@@ -104,11 +104,14 @@ class Progress(QWidget):
         from .review import SplitReview
         self.group_history=SplitReview(history=True)
         self.pages.addWidget(self.group_history)
+        from .materials import Materials
+        self.materials=Materials()
+        self.pages.addWidget(self.materials)
         layout.addWidget(self.pages,1)
 
     def show_family(self,rows,key=None):
         self.rows=rows
-        products=sorted([j for j in rows if j.get("parent")],key=lambda j:j["id"])
+        products=sorted([j for j in rows if j.get("parent")],key=lambda j:(len(j["id"]),j["id"]))
         self.products.blockSignals(True)
         self.products.clear()
         self.products.setVisible(bool(products))
@@ -138,6 +141,9 @@ class Progress(QWidget):
         done=sum(r["step"]==19 for r in rows)
         self.caption.setText(f"1688  ·  {j.get('source','')}     已铺货 {done} / {self.products.count()} 个产品"
                              if self.products.count() else "1688  ·  "+j.get("source","请选择任务"))
+        if j.get("step")==10 and j.get("auto"):
+            ready=sum(r["step"]==10 for r in rows)
+            self.caption.setText(f"1688  ·  {j['source']}     本地草稿 {ready} / {self.products.count()}")
         self.remove.setVisible(bool(rows))
         self.remove.setEnabled(not self.task.busy and not any(14<=r["step"]<=18 for r in rows))
         self.remove.setToolTip("发布结果尚未核实，请先核实后移除" if not self.remove.isEnabled() else "移除这条链接的整个任务")
@@ -154,6 +160,10 @@ class Progress(QWidget):
         if index==0 and j.get("snapshot") and history:
             self.capture.load(j)
             self.pages.setCurrentWidget(self.capture)
+            return
+        if index==2 and history and j.get("materials"):
+            self.materials.load(j)
+            self.pages.setCurrentWidget(self.materials)
             return
         if history:
             parent=next((r for r in self.rows if "parent" not in r),j)

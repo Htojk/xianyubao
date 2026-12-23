@@ -94,10 +94,14 @@ def collect(browser, url):
     images = page.locator("img").evaluate_all("""els => els.filter(e=>
         e.naturalWidth>=300 && e.naturalHeight>=300 && e.currentSrc.startsWith('https://'))
         .map(e=>e.currentSrc)""")
+    gallery = page.locator(".od-gallery-list img, .module-od-picture-gallery img.preview-img, [data-gallery] img, .product-gallery img, .main-images img").evaluate_all(
+        """els => [...new Set(els.map(e=>e.currentSrc || e.src).filter(u=>u.startsWith('https://')))]""")
     title = page.title()
     if not title or "登录" in title:
         raise ValueError("请完成登录，等待详情加载后再采集")
     from .thumbnails import cache
     snap = details(page,snapshot(title, browser.check(page, "1688.com"), images))
+    snap["gallery"] = gallery[:120]
+    snap["gallery_cache"] = cache(page, snap["gallery"], browser.root, gallery=True)
     snap["thumbnails"] = cache(page, snap["spec_images"].values(), browser.root)
     return snap

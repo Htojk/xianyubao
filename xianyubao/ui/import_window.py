@@ -12,7 +12,7 @@ class ImportWindow(QWidget):
     completed = Signal(list)
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("闲鱼宝 · 商品导入 0.7.0")
+        self.setWindowTitle("闲鱼宝 · 商品导入 0.8.0")
         self.resize(820, 540)
         layout = QVBoxLayout(self)
         heading = QLabel("新建铺货")
@@ -24,7 +24,7 @@ class ImportWindow(QWidget):
         self.links.setPlaceholderText("https://detail.1688.com/offer/123456789.html")
         self.button = QPushButton("导入并自动整理规格")
         self.button.setObjectName("primary")
-        self.message = QLabel("导入后自动采集和分组。请在规格拆分、发布前分别确认。")
+        self.message = QLabel("导入后自动采集和分组，确认拆分后生成本地草稿，不会发布。")
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["原行号", "处理结果", "规范链接"])
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)

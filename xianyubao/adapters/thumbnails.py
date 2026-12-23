@@ -19,7 +19,7 @@ def observe(page):
     page.on("response", remember)
 
 
-def cache(page, urls, root):
+def cache(page, urls, root, *, gallery=False):
     saved = {}
     for url in dict.fromkeys(urls):
         response = getattr(page, "offer_images", {}).get(url)
@@ -32,14 +32,14 @@ def cache(page, urls, root):
             if len(data) > 4_000_000:
                 continue
             key = sha256(data).hexdigest()
-            folder = root / "thumbs"
+            folder = root / ("gallery" if gallery else "thumbs")
             folder.mkdir(exist_ok=True)
             path = folder / (key + ".png")
             if not path.exists():
                 with Image.open(BytesIO(data)) as im:
                     if im.width * im.height > 16_000_000:
                         continue
-                    im.thumbnail((280, 280))
+                    im.thumbnail((1600, 1600) if gallery else (280, 280))
                     ImageOps.exif_transpose(im).convert("RGBA").save(path)
             saved[url] = key
         except (Error, OSError, ValueError, Image.DecompressionBombError, SyntaxError):

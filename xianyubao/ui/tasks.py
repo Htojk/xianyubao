@@ -6,7 +6,7 @@ from PySide6.QtCore import QProcess, Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter,QLineEdit)
 
-STEPS = {18: "保存映射", 17: "核对详情链接", 16: "核验结果", 15: "人工发布", 14: "登记发布意图", 13: "发布前确认", 12: "填写闲鱼", 11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {18: "保存映射", 17: "核对详情链接", 16: "核验结果", 15: "人工发布", 14: "登记发布意图", 13: "发布前确认", 12: "填写闲鱼", 11: "货源复核", 10: "本地草稿", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -22,6 +22,8 @@ class Tasks(QWidget):
         self.follow=True
         self.archived=[]
         self.drafts={}
+        self.copy_edits={}
+        self.copy_key=None
         self.editing=None
         self.proc = QProcess(self)
         self.proc.readyReadStandardOutput.connect(self.receive)
@@ -90,6 +92,9 @@ class Tasks(QWidget):
         self.jobs=jobs
         valid={(j["id"],j.get("rev")) for j in jobs}
         self.drafts={k:v for k,v in self.drafts.items() if k in valid}
+        self.copy_edits={k:v for k,v in self.copy_edits.items() if k in valid}
+        if self.copy_key not in valid:
+            self.copy_key=None
         if self.editing not in valid:
             self.editing=None
         grouped=families(jobs)
@@ -104,7 +109,8 @@ class Tasks(QWidget):
             done=sum(j["step"]==19 for j in rows)
             label=self.status(product)
             if len(rows)>1:
-                label+=f"   {done}/{len(rows)-1}"
+                count=sum(j["step"]==10 for j in rows) if product["step"]==10 else done
+                label+=f"   {count}/{len(rows)-1}"
             item=QListWidgetItem(title[:17]+"\n"+str(parent["source"])+" · "+label)
             item.setToolTip(title+"\n"+parent.get("url",""))
             self.listing.addItem(item)
@@ -153,6 +159,9 @@ class Tasks(QWidget):
 
     def render(self, *_):
         j = self.current()
+        if self.copy_key:
+            self.copy_edits[self.copy_key]=self.editor.toPlainText()
+            self.copy_key=None
         self.progress.update_view(j)
         n = j.get("step")
         if self.editing:
@@ -257,37 +266,6 @@ class Tasks(QWidget):
             self.extra.setVisible(True)
             self.extra.setText("重选图 / 改成本")
 
-        if n == 11 and not j.get('auto'):
-            self.extra.setVisible(True)
-            self.extra.setText("返回审核")
-            self.hint.setText("确认后重新打开货源。对照页面核实规格、库存、地区和采购价，输入 已核对 再确认。若有变化请返回修正。")
-            self.editor.setReadOnly(False)
-            self.editor.clear()
-            self.info.setText(j["variant"]+" "+j["sku"]+"\n"+j["terms"])
-
-        if n == 12:
-            self.hint.setText("先打开闲鱼并登录，确认账号后点确认填写。请在网页补全类目等必填项。此时不要提交！")
-            self.extra.setVisible(True)
-            self.extra.setText("打开闲鱼")
-            self.editor.setPlainText(j["draft"])
-
-        if n == 13:
-            self.hint.setText("在闲鱼核对账号、图片顺序、类目、售价和运费，输入本人当前闲鱼账号昵称确认。尚不可点击发布。")
-            self.editor.setReadOnly(False)
-            self.editor.clear()
-            self.extra.setVisible(True)
-            self.extra.setText("退回填写")
-
-        if n == 14:
-            self.hint.setText("确认登记本次人工发布，登记后只能核验，不允许程序重发。若页面丢失，退回填写。")
-            self.extra.setVisible(True)
-            self.extra.setText("退回填写")
-            self.editor.setPlainText(j["account"]+"\n"+j["draft"])
-
-        if n == 15:
-            self.hint.setText("已登记。先查闲鱼是否已发布。仅在确定本次从未提交且原页面仍在时，由你手动点击一次发布。已点过、重启或不确定时不要再点，直接继续核实。")
-            self.editor.setPlainText(j["account"]+"\n"+j["draft"])
-
         if n == 16:
             self.hint.setText("仅核验，不重发。可在专用浏览器打开已发布的商品详情，再继续；未找到时可手动补链。")
             self.editor.setPlainText(j["draft"])
@@ -304,7 +282,18 @@ class Tasks(QWidget):
             self.hint.setText("最后核对货源与详情，确认写入本地映射。")
             self.editor.setPlainText("\n".join([j["listing"],j["url"],j["shop"],j["variant"],j["terms"]]))
 
-        if j.get("auto"):
+        if n in (11,12,13,14,15):
+            self.heading.setText("发布已暂停")
+            self.hint.setText("当前版本仅准备本地素材和文案，不会填写或提交闲鱼表单。")
+            self.editor.setPlainText(j.get("draft",""))
+            self.editor.setReadOnly(True)
+            self.extra.hide()
+            self.ok.setEnabled(bool(j.get("auto") and j.get("members") and n<=13))
+            self.ok.setText("转为本地草稿" if self.ok.isEnabled() else "暂停发布")
+            if n==15 and j.get("auto"):
+                self.ok.setEnabled(True)
+                self.ok.setText("仅核验，不重发")
+        elif j.get("auto"):
             self.automatic(j)
         elif n==2:
             self.extra.hide()
@@ -333,25 +322,22 @@ class Tasks(QWidget):
             self.split_review.load(j)
             self.split_review.show()
             self.editor.hide()
-            self.ok.setText("确认拆分并自动准备" if n==5 else "更新采购条件")
+            self.ok.setText("确认拆分并生成草稿" if n==5 else "更新采购条件")
             if n==7:
                 self.info.setText("最新页面："+" · ".join(j["latest"]["evidence"])[:240])
-        elif n==13:
-            self.heading.setText("发布前确认  ·  "+j["title"][:36])
-            self.account.clear()
-            self.account.show()
-            self.hint.setText("请在闲鱼页核对图片、类目、运费和账号。点击下方按钮将实际发布一次，请勿再点网页发布。")
-            self.editor.setReadOnly(True)
-            self.editor.setPlainText(j["terms"]+"\n\n"+j["writer"]+"\n"+j["draft"])
-            self.ok.setText("确认并发布到闲鱼")
-            self.extra.setVisible(True)
-            self.extra.setText("重建表单")
-        elif n==6:
-            self.extra.setVisible(True)
-        elif n==12:
-            self.hint.setText("等待可用发布页。如有必填项缺失，请在浏览器补齐后恢复。请勿手动发布。")
-            self.editor.setReadOnly(True)
-            self.editor.setPlainText(j["draft"])
+        elif n==10:
+            self.heading.setText("本地草稿  ·  "+j["title"][:40])
+            self.copy_key=(j["id"],j["rev"])
+            self.editor.setPlainText(self.copy_edits.get(self.copy_key,j["draft"]))
+            self.editor.setReadOnly(False)
+            self.hint.setText(j.get("writer","")+"   ·   点击「素材定价」查看配图和价格。保存时请保留报价段。")
+            notes=[j.get("material_note","")]
+            if any(m.get("pending") for m in j["members"]):
+                notes.append("部分规格待核价")
+            self.info.setText(" · ".join(filter(None,notes)))
+            self.ok.setText("保存本地草稿")
+            self.extra.setText("重新生成文案")
+            self.extra.show()
         elif n==17:
             self.ok.setText("核对并保存")
             self.hint.setText("发布结果不确定，请先人工查在售列表，核对账号和商品后粘贴本人商品链接。禁止重复发布。")
@@ -379,8 +365,15 @@ class Tasks(QWidget):
                         QMessageBox.Yes | QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
                     return
                 req["action"]="regroup"
-            if n==13:
-                req.update(action="publish" if confirm else "refill",account=self.account.text().strip())
+            if n==10:
+                if not confirm:
+                    from PySide6.QtWidgets import QMessageBox
+                    if QMessageBox.question(self,"重新生成","确定覆盖当前文案？",QMessageBox.Yes | QMessageBox.No,
+                                            QMessageBox.No)!=QMessageBox.Yes:
+                        return
+                req.update(action="save_draft" if confirm else "rewrite",text=self.editor.toPlainText())
+            if n in (11,12,13):
+                req.update(action="local_draft")
             if n==6:
                 req.update(images=self.editor.toPlainText())
             if n==17:

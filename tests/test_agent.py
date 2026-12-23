@@ -27,6 +27,29 @@ class Automatic(TestCase):
             setattr(self,name,ctx.start())
             self.addCleanup(ctx.stop)
 
+    def test_local_drafts_only(self):
+        a=self.agent
+        a.run("p")
+        parent=a.find("p")
+        self.b.reset_mock()
+        rows=[dict(r,minimum="1",stock="5",price="6",shipping="2") for r in parent["proposal"]]
+        rows[0]["shipping"]=""
+        a.run("p",dict(rev=parent["rev"],action="split",rows=rows,shop="店"))
+        j=a.find("p-0")
+        self.assertEqual((j["step"],a.find("p-1")["step"]),(10,10))
+        self.assertIn("待核价",j["draft"])
+        self.assertNotIn("粉小",j["draft"])
+        self.assertIn("粉小",a.find("p-1")["draft"])
+        text="调整介绍\n\n"+j["draft"]
+        a.run(j["id"],dict(rev=j["rev"],action="save_draft",text=text))
+        j=a.find(j["id"])
+        self.assertEqual(j["draft"],text)
+        a.run(j["id"],dict(rev=j["rev"],action="publish",confirm=True))
+        self.assertEqual(a.find(j["id"])["step"],10)
+        self.b.open.assert_not_called()
+        self.form.assert_not_called()
+        self.submit.assert_not_called()
+
     def test_regroup(self):
         self.agent.run("p")
         parent=self.agent.find("p")
@@ -40,6 +63,7 @@ class Automatic(TestCase):
         self.assertEqual(updated["proposal"][-1],rows[-1])
         self.assertEqual(len(self.db.all()),1)
 
+    @patch("xianyubao.workflow.agent.DRAFT_ONLY",False)
     def test_two_gates(self):
         a=self.agent
         a.run("p")

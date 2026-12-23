@@ -56,13 +56,15 @@ def main():
                     job = next((j for j in jobs.all() if j["id"] == req["id"]), None)
                     if not job or job["rev"] != req.get("rev"):
                         raise ValueError("请刷新任务")
-                    if job.get("auto") or req.get("action")=="auto":
+                    if 11<=job["step"]<=14 and req.get("action")!="local_draft":
+                        raise ValueError("当前版本仅制作本地草稿，发布流程暂停")
+                    if 11<=job["step"]<=15 and not job.get("auto"):
+                        raise ValueError("旧任务已暂停发布")
+                    if not job.get("auto") and job["step"]==10 and req.get("confirm"):
+                        from ..domain.copy import review
+                        jobs.save(dict(job,draft=review(job,req["text"])))
+                    elif job.get("auto") or req.get("action")=="auto":
                         agent.run(job["id"],req)
-                        if agent.find(job["id"])["step"]==19:
-                            waiting=next((j for j in jobs.all() if j.get("auto") and j["step"]==12 and not j.get("error")),None)
-                            if waiting:
-                                agent.run(waiting["id"])
-                                extra["focus"]=waiting["id"]
                     else:
                         advance(job, req, browser, jobs)
             except ValueError as exc:

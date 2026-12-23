@@ -5,6 +5,33 @@ from urllib.parse import urlsplit
 from PIL import Image, ImageOps
 
 
+def draft_materials(job, root):
+    from ..domain.materials import select
+    import re
+    snap = job["snapshot"]
+    assets, warnings = select(snap, job["members"])
+    paths = []
+    unavailable = 0
+    for asset in assets:
+        for folder, mapping, url in (("gallery","gallery_cache",asset["url"]),
+                                     ("thumbs","thumbnails",asset.get("fallback"))):
+            key = snap.get(mapping, {}).get(url, "")
+            if not re.fullmatch("[0-9a-f]{64}",key):
+                continue
+            path = root / folder / (key + ".png")
+            if path.is_file():
+                asset.update(path=str(path), thumbnail=folder=="thumbs")
+                paths.append(str(path))
+                break
+        else:
+            unavailable += bool(asset["url"])
+    if unavailable:
+        warnings.append(f"{unavailable} 张仅有链接，暂无本地预览")
+    if any(a.get("thumbnail") for a in assets):
+        warnings.append("部分规格使用缩略图预览")
+    return dict(materials=assets, images=paths, material_note=" · ".join(warnings))
+
+
 def prepare(text, browser, root):
     root.mkdir(exist_ok=True)
     paths = []

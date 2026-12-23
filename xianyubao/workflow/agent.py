@@ -7,12 +7,17 @@ from langgraph.graph import StateGraph, START, END
 
 from .graphs import IMPORT, LISTING
 from ..adapters.source import collect
-from ..adapters.photos import prepare
+from ..adapters.photos import prepare, draft_materials
+from ..domain.copy import review
 from ..adapters.publish import PUBLISH, form, approve, candidates
 from ..domain.classify import classify
 from ..domain.sale import split, draft
 from ..domain.item import confirm_item, item_id
 from ..adapters.publish import IMAGES
+
+
+# Production stops at local copy review. Only isolated offline tests patch this.
+DRAFT_ONLY = True
 
 
 def preview_hash(page):
@@ -60,6 +65,17 @@ class Agent:
         req=req or {}
         if req and req.get("rev")!=job["rev"]:
             raise ValueError("任务已经变化，请刷新")
+        if DRAFT_ONLY and job["step"]==10:
+            if req.get("action")=="save_draft":
+                self.save(job,10,draft=review(job,req["text"]),writer="已手动保存")
+            elif req.get("action")=="rewrite":
+                job=self.save(job,9)
+            else:
+                return
+        if DRAFT_ONLY and 11<=job["step"]<=14:
+            if job["step"]<=13 and req.get("action")=="local_draft" and job.get("members"):
+                self.save(job,10,**draft_materials(job,self.jobs.root))
+            return
         if job["step"]==7:
             original=[r["spec"] for r in job["members"]]
             if [r["spec"] for r in req["rows"]]!=original:
@@ -86,7 +102,7 @@ class Agent:
                 return
             if req.get("action")!="split":
                 return
-            accepted=split(job,req["rows"],req["shop"])
+            accepted=split(job,req["rows"],req["shop"],draft_only=DRAFT_ONLY)
             self.jobs.save(accepted)
             keys=[j["id"] for j in self.jobs.all() if j.get("parent")==key]
             for child in reversed(keys):
@@ -125,13 +141,15 @@ class Agent:
             if n==4:
                 return self.save(j,5,**classify(j["snapshot"],self.model))
             if n==6:
+                if DRAFT_ONLY:
+                    return self.save(j,9,**draft_materials(j,self.jobs.root))
                 photos=j["snapshot"]["photos"]
                 text=req.get("images") or "\n".join(photos[2:11] or photos[:2])
                 paths=prepare(text,b,self.jobs.root/"images")
                 return self.save(j,9,images=paths)
             if n==9:
                 text,how=draft(j,self.model)
-                return self.save(j,11,draft=text,writer=how)
+                return self.save(j,10 if DRAFT_ONLY else 11,draft=text,writer=how)
             if n==11:
                 p=b.open(j["url"])
                 p.wait_for_timeout(2000)
@@ -212,7 +230,7 @@ class Agent:
         for i,name in routes.items():
             graph.add_node(name,node)
             graph.add_conditional_edges(name,lambda state,src=i:
-                END if state["step"] in (0,5,7,13,17,19,src) else routes[state["step"]])
+                END if state["step"] in (0,5,7,10,13,17,19,src) else routes[state["step"]])
         graph.add_conditional_edges(START,lambda state:routes[state["step"]])
         try:
             graph.compile().invoke(job)
