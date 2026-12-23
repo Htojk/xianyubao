@@ -14,6 +14,7 @@ class Jobs:
             for job in self.all():
                 if job["step"] == 15:
                     self.save(dict(job,step=16,outcome="unknown"))
+        self.db.execute("CREATE TABLE IF NOT EXISTS mappings(item TEXT PRIMARY KEY, job TEXT UNIQUE, snapshot TEXT)")
         self.sync()
 
     def sync(self):
@@ -37,6 +38,12 @@ class Jobs:
 
     def save(self, data):
         with self.db:
+            if data["step"] == 19:
+                try:
+                    self.db.execute("INSERT INTO mappings VALUES(?,?,?)",
+                                    (data["item"],data["id"],json.dumps(data)))
+                except sqlite3.IntegrityError:
+                    raise ValueError("此商品已绑定，禁止覆盖")
             if data["step"] == 15:
                 if any(j["step"] in (15,16,17) for j in self.all()):
                     raise ValueError("先核验已有未决发布任务")

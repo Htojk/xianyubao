@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {17: "核对详情链接", 16: "核验结果", 15: "人工发布", 14: "登记发布意图", 13: "发布前确认", 12: "填写闲鱼", 11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {18: "保存映射", 17: "核对详情链接", 16: "核验结果", 15: "人工发布", 14: "登记发布意图", 13: "发布前确认", 12: "填写闲鱼", 11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -40,11 +40,34 @@ class Tasks(QWidget):
         right.addLayout(buttons)
         split.addWidget(pane)
         split.setSizes([250, 600])
+        from PySide6.QtWidgets import QLineEdit
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("刷新后按闲鱼 ID、详情链接、1688 ID、店铺或商品名查询，回车搜索")
+        self.search.returnPressed.connect(self.lookup)
+        layout.addWidget(self.search)
         layout.addWidget(split)
         self.refresh.clicked.connect(lambda: self.send({}))
         self.extra.clicked.connect(lambda: self.submit(False))
         self.ok.clicked.connect(lambda: self.submit(True))
         self.render()
+
+    def lookup(self):
+        from ..domain.item import item_id
+        text = self.search.text().strip()
+        try:
+            text = item_id(text)
+        except ValueError:
+            pass
+        hits = []
+        for i,j in enumerate(self.jobs):
+            match = not text or (j["step"]==19 and (text in (j["item"],j["source"])
+                     or (not text.isdecimal() and any(text in j[k] for k in ("shop","title")))))
+            self.listing.item(i).setHidden(not match)
+            if match:
+                hits.append(i)
+        self.listing.setCurrentRow(hits[0] if hits else -1)
+        if not hits:
+            self.info.setText("无匹配记录，短链请先手动打开后粘贴完整链接")
 
     def current(self):
         i = self.listing.currentRow()
@@ -72,6 +95,12 @@ class Tasks(QWidget):
                           if n == 2 else "刷新队列后选择商品")
         self.editor.setPlainText(j.get("url", ""))
 
+        if n == 19:
+            from ..domain.quotes import money
+            self.hint.setText("已绑定 · 可复制下方货源链接和采购规格")
+            self.editor.setPlainText("\n".join([j["title"],j["listing"],j["url"],j["shop"],
+                j["variant"],"SKU "+(j["sku"] or "请人工核对"),j["terms"],
+                "单件售价 "+money(j["prices"]["1"]),"采购成本 "+money(j["costs"]["1"])]))
         if n == 3:
             self.hint.setText("采集当前页面可见的商品资料。若已重启，先重新打开商品并确认已登录。")
             self.extra.setVisible(True)
@@ -174,6 +203,10 @@ class Tasks(QWidget):
             self.editor.setPlainText(j["candidates"][0] if len(j["candidates"])==1 else "")
             self.info.setText("卖家 "+j["account"]+" 规格 "+j["variant"]+" 候选 "+", ".join(j["candidates"]))
 
+        if n == 18:
+            self.hint.setText("最后核对货源与详情，确认写入本地映射。")
+            self.editor.setPlainText("\n".join([j["listing"],j["url"],j["shop"],j["variant"],j["terms"]]))
+
     def submit(self, confirm):
         j = self.current()
         if j.get("step") == 6 and not confirm:
@@ -212,5 +245,5 @@ class Tasks(QWidget):
             self.listing.clear()
             self.jobs = result["jobs"]
             for j in self.jobs:
-                self.listing.addItem(f"{j['source']} {j.get('variant','')} · {STEPS.get(j['step'], '已拆分' if not j['step'] else '待处理')}")
+                self.listing.addItem(f"{j['source']} {j.get('variant','')} · {STEPS.get(j['step'], '已拆分' if not j['step'] else '已绑定')}")
             self.listing.setCurrentRow(next((i for i,j in enumerate(self.jobs) if j["id"] == key), 0))

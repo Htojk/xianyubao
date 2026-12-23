@@ -100,6 +100,9 @@ def advance(job, data, browser, jobs):
                 raise ValueError("请先打开对应详情核对")
             confirm_item(current,browser.check(page,"goofish.com"))
             current.update(item=item,listing=url,outcome="confirmed")
+        elif n == 18:
+            if current.get("outcome")!="confirmed":
+                raise ValueError("尚未核实")
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1
