@@ -1,4 +1,6 @@
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
+from PySide6.QtGui import QIcon
+from .capture import thumbnail
 from PySide6.QtWidgets import (QTableWidget,QTableWidgetItem,QWidget,QVBoxLayout,
                               QHeaderView,QLabel,QLineEdit,QPushButton,QHBoxLayout)
 
@@ -22,6 +24,8 @@ class SplitReview(QWidget):
         line.addWidget(self.add)
         layout.addLayout(line)
         self.table=QTableWidget(0,7)
+        self.table.setIconSize(QSize(34,34))
+        self.table.verticalHeader().setDefaultSectionSize(48)
         self.table.setHorizontalHeaderLabels(["原规格","售卖产品名","采购价","运费","起批","库存","SKU"])
         self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setMinimumSectionSize(58)
@@ -75,6 +79,12 @@ class SplitReview(QWidget):
         self.shop.setReadOnly(locked)
         for row in (job["members"] if locked else job["proposal"]):
             self.append(row,locked)
+            spec=row.get("spec","")
+            cell=self.table.item(self.table.rowCount()-1,0)
+            cell.setToolTip(spec)
+            photo=thumbnail(job.get("snapshot",{}),spec)
+            if not photo.isNull():
+                cell.setIcon(QIcon(photo))
         if not self.table.rowCount():
             self.append({})
 

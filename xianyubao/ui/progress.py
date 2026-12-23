@@ -98,6 +98,9 @@ class Progress(QWidget):
         self.pages=QStackedWidget()
         self.pages.addWidget(form)
         self.pages.addWidget(self.detail)
+        from .capture import CaptureView
+        self.capture=CaptureView()
+        self.pages.addWidget(self.capture)
         layout.addWidget(self.pages,1)
 
     def show_family(self,rows,key=None):
@@ -145,6 +148,10 @@ class Progress(QWidget):
         for i,b in enumerate(self.buttons):
             b.setChecked(i==index)
         history=index!=phase(j.get("step",2))
+        if index==0 and j.get("snapshot") and history:
+            self.capture.load(j)
+            self.pages.setCurrentWidget(self.capture)
+            return
         if history:
             parent=next((r for r in self.rows if "parent" not in r),j)
             self.detail.setPlainText(summary(j,parent,index))

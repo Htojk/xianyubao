@@ -83,6 +83,9 @@ class Browser:
             self.pages[url].bring_to_front()
             return self.pages[url]
         page = self.ctx.new_page()
+        if urlsplit(url).hostname == "detail.1688.com":
+            from .thumbnails import observe
+            observe(page)
         self.pages[url] = page
         try:
             response = self.action(lambda: page.goto(url, wait_until="domcontentloaded", timeout=30000))
