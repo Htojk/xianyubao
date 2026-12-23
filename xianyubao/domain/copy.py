@@ -1,11 +1,11 @@
-from .quotes import money
+from .quotes import money, sale_price
 
 
-def pricing(job):
+def pricing(job, fmt=sale_price):
     if job.get("members"):
         return "\n".join(f"{row['spec']} 待核价" if row.get("sale") is None else
-                         f"{row['spec']} {money(row['sale'])}元" for row in job["members"])
-    return "\n".join(f"{job['variant']} {q}件 {money(job['prices'][q])}元"
+                         f"{row['spec']} {fmt(row['sale'])}元" for row in job["members"])
+    return "\n".join(f"{job['variant']} {q}件 {fmt(job['prices'][q])}元"
                      for q in sorted(job["prices"],key=int))
 
 
@@ -26,6 +26,11 @@ def compose(job):
 
 def review(job, text):
     blocks = text.strip().split("\n\n")
+    # Accept the unchanged two-decimal quote block from an older saved draft.
+    previous = pricing(job, money)
+    if previous in blocks and previous in job.get("draft","").split("\n\n"):
+        blocks[blocks.index(previous)] = pricing(job)
+        text = "\n\n".join(blocks)
     if job.get("materials"):
         if pricing(job) not in blocks or len(blocks)<2:
             raise ValueError("请将原报价保留为独立的一段")

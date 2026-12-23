@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,QApplication,
 )
 from .tasks import Tasks, STEPS
-from ..domain.quotes import money
+from ..domain.quotes import money, sale_price
 
 PATHS = {
     "store": "M3 10l2-7h14l2 7a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0 M5 13v8h14v-8 M10 21v-5h4v5",
@@ -253,7 +253,8 @@ class Board(QWidget):
                       j["item"] if not self.mode else STEPS[j["step"]]]
             for k in ("costs","prices"):
                 cents = j.get(k,{}).get("1")
-                values.append("¥ "+money(cents) if cents is not None else "—")
+                format_value = sale_price if k=="prices" else money
+                values.append("¥ "+format_value(cents) if cents is not None else "—")
             for c,v in enumerate(values):
                 item = QTableWidgetItem(v)
                 item.setToolTip(v + ("\n绑定时间："+j["bound_at"] if c==0 and j.get("bound_at") else ""))

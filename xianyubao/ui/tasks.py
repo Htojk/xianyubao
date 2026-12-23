@@ -202,11 +202,11 @@ class Tasks(QWidget):
         self.editor.setPlainText(j.get("url", ""))
 
         if n == 19:
-            from ..domain.quotes import money
+            from ..domain.quotes import money, sale_price
             self.hint.setText("已绑定 · 可复制下方货源链接和采购规格")
             self.editor.setPlainText("\n".join([j["title"],j["listing"],j["url"],j["shop"],
                 j["variant"],"SKU "+(j["sku"] or "请人工核对"),j["terms"],
-                "单件售价 "+money(j["prices"]["1"]),"采购成本 "+money(j["costs"]["1"])]))
+                "单件售价 "+sale_price(j["prices"]["1"]),"采购成本 "+money(j["costs"]["1"])]))
         if n == 3:
             self.hint.setText("采集当前页面可见的商品资料。若已重启，先重新打开商品并确认已登录。")
             self.extra.setVisible(True)
@@ -241,23 +241,23 @@ class Tasks(QWidget):
             self.info.setText(" · ".join(j["snapshot"]["evidence"])[:300])
 
         if n == 8:
-            from ..domain.quotes import quote, money
+            from ..domain.quotes import quote, money, sale_price
             self.extra.setVisible(True)
             self.extra.setText("修改成本")
-            self.hint.setText("每行数量和整单售价，可在利润区间内修改。若无解请返回核价。")
+            self.hint.setText("每行数量和整单售价，可在利润区间内修改，售价以 .9 结尾。若无解请返回核价。")
             self.editor.setReadOnly(False)
             try:
                 prices = quote(j["costs"])
-                self.editor.setPlainText("\n".join(f"{q} {money(prices[q])}" for q in sorted(prices,key=int)))
+                self.editor.setPlainText("\n".join(f"{q} {sale_price(prices[q])}" for q in sorted(prices,key=int)))
             except ValueError as exc:
                 self.editor.clear()
                 self.hint.setText(str(exc))
             self.info.setText("整单成本："+"  ".join(f"{q}件 {money(c)} 元" for q,c in j["costs"].items()))
 
         if n == 9:
-            from ..domain.quotes import money
+            from ..domain.quotes import money, sale_price
             self.hint.setText("确认整单预计利润后，使用本地模板生成文案。")
-            self.editor.setPlainText("\n".join(f"{q}件 售价 {money(p)} 元，预计利润 {money(p-j['costs'][q])} 元" for q,p in j["prices"].items()))
+            self.editor.setPlainText("\n".join(f"{q}件 售价 {sale_price(p)} 元，预计利润 {money(p-j['costs'][q])} 元" for q,p in j["prices"].items()))
 
         if n == 10:
             self.hint.setText("编辑正文，保留四段及报价段。请核对图片与描述。重算会重新生成价格段。")

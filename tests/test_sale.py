@@ -9,12 +9,12 @@ class Sales(TestCase):
               for name,p in [("红",4),("蓝",8)]]
         source=dict(snapshot={"specs":["红","蓝"]})
         j=split(source,rows,"shop")["products"]["印泥"]
-        self.assertEqual(j["prices"],{"1":1200})
+        self.assertEqual(j["prices"],{"1":1290})
         model=Mock()
         model.ask.return_value=dict(question="怎么选",guide="看颜色",description="红蓝",note="包邮")
         copy,how=draft(j,model)
         self.assertIn("模板",how)
-        self.assertIn("红 12.00元\n蓝 17.00元",copy)
+        self.assertIn("红 12.9元\n蓝 17.9元",copy)
         rows[0]["shipping"]=""
         with self.assertRaises(ValueError):
             split(source,rows,"shop")

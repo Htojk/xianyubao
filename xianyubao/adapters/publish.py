@@ -1,5 +1,5 @@
 from ..domain.cost import cents
-from ..domain.quotes import money
+from ..domain.quotes import sale_price
 
 PUBLISH = "https://www.goofish.com/publish"
 TITLE = 'input[placeholder*="标题"],textarea[placeholder*="标题"]'
@@ -58,7 +58,7 @@ def form(browser, job, fill=False):
     def read(el):
         return el.evaluate("e=>e.value ?? e.innerText")
     if fill:
-        expected = dict(title=job["title"],body=job["draft"],price=money(job["prices"]["1"]))
+        expected = dict(title=job["title"],body=job["draft"],price=sale_price(job["prices"]["1"]))
         for key,el in fields.items():
             value = read(el).strip()
             if not value:

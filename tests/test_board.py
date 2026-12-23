@@ -23,7 +23,7 @@ class BoardTests(TestCase):
         self.w.loaded(jobs)
         b=self.w.board
         self.assertEqual([n.text() for n in b.counters],["1","1","1"])
-        self.assertEqual(b.table.item(0,4).text(),"¥ 16.90")
+        self.assertEqual(b.table.item(0,4).text(),"¥ 16.9")
         b.search.setText("unknown")
         self.assertEqual(b.table.rowCount(),0)
         b.cards[2].click()

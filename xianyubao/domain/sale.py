@@ -1,7 +1,7 @@
 import re
 from .classify import groups, clean
 from .cost import costs
-from .quotes import quote, money
+from .quotes import quote, sale_price
 from .copy import compose
 
 
@@ -28,7 +28,7 @@ def split(job, rows, shop, *, draft_only=False):
                            sku="、".join(r.get("sku","") for r in items),members=items,
                            prices={"1":base["sale"]} if base else {},costs={"1":base["cost"]} if base else {},
                            terms="\n".join(f"{r['spec']} · 待核价 · {r['pending']}" if r.get("pending") else
-                               f"{r['spec']} · 采购 {r['price']} + 运费 {r['shipping']} · 售价 {money(r['sale'])}" for r in items))
+                               f"{r['spec']} · 采购 {r['price']} + 运费 {r['shipping']} · 售价 {sale_price(r['sale'])}" for r in items))
     return dict(job,step=0,shop=shop.strip() or "店铺待核实",products=output)
 
 

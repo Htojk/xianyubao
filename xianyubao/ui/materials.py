@@ -3,7 +3,7 @@ from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QDialog, QHeaderView, QLabel, QListView, QListWidget,
     QListWidgetItem, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..domain.quotes import money
+from ..domain.quotes import money, sale_price
 
 
 class Materials(QWidget):
@@ -58,7 +58,8 @@ class Materials(QWidget):
         self.table.setRowCount(len(members))
         for i, row in enumerate(members):
             values = [row["spec"], row.get("price") or "—", row.get("shipping") or "—"]
-            values.extend("¥"+money(row[k]) if row.get(k) is not None else "待核价" for k in ("cost","sale"))
+            for key, format_value in (("cost", money), ("sale", sale_price)):
+                values.append("¥"+format_value(row[key]) if row.get(key) is not None else "待核价")
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
                 item.setToolTip(row.get("pending") or value)
