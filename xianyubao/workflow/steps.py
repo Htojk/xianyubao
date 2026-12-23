@@ -62,6 +62,12 @@ def advance(job, data, browser, jobs):
             if data["text"].strip() != "已核对":
                 raise ValueError("请对照页面核实规格、库存、运费与价格后输入 已核对")
             current["recheck"] = False
+        elif n == 12:
+            from ..adapters.publish import form
+            if not data["confirm"]:
+                browser.open("https://www.goofish.com/publish")
+                return current
+            form(browser,current,True)
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1

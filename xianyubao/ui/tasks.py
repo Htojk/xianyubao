@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {12: "填写闲鱼", 11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -138,6 +138,12 @@ class Tasks(QWidget):
             self.editor.setReadOnly(False)
             self.editor.clear()
             self.info.setText(j["variant"]+" "+j["sku"]+"\n"+j["terms"])
+
+        if n == 12:
+            self.hint.setText("先打开闲鱼并登录，确认账号后点确认填写。请在网页补全类目等必填项。此时不要提交！")
+            self.extra.setVisible(True)
+            self.extra.setText("打开闲鱼")
+            self.editor.setPlainText(j["draft"])
 
     def submit(self, confirm):
         j = self.current()
