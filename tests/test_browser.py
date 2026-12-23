@@ -20,6 +20,9 @@ class SessionTest(unittest.TestCase):
             b.session(page.url, True)
         with self.assertRaises(ValueError):
             b.action(lambda: 1)
+        body.return_value = "登录\n商品详情"
+        with self.assertRaises(ValueError):
+            b.session(page.url, True)
         body.return_value = "商品详情"
         self.assertTrue(b.session(page.url, True))
         page.is_closed.return_value = True

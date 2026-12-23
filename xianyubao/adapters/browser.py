@@ -1,6 +1,7 @@
 import os
 import re
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 
@@ -22,11 +23,22 @@ class Browser:
             self.last = self.clock()
 
     def open(self, url):
+        if self.blocked:
+            raise ValueError("已暂停，请在原页面处理后核实，勿重复打开")
+        if self.ctx and not self.ctx.pages:
+            self.close()
         if not self.ctx:
             from playwright.sync_api import sync_playwright
             self.driver = sync_playwright().start()
+            executable = os.getenv("XIANYUBAO_CHROMIUM")
+            if not executable and not Path(self.driver.chromium.executable_path).exists():
+                tested = Path(os.environ["LOCALAPPDATA"]) / "ms-playwright/chromium-1234/chrome-win64/chrome.exe"
+                if not tested.exists():
+                    self.close()
+                    raise ValueError("未安装 Chromium，请按开发手册安装专用浏览器")
+                executable = str(tested)
             self.ctx = self.driver.chromium.launch_persistent_context(
-                self.root / "profile", executable_path=os.getenv("XIANYUBAO_CHROMIUM"),
+                self.root / "profile", executable_path=executable,
                 headless=False, no_viewport=True)
         page = self.ctx.new_page()
         response = self.action(lambda: page.goto(url, wait_until="domcontentloaded", timeout=30000))
@@ -53,7 +65,9 @@ class Browser:
         page = self.pages.get(url)
         if not page or page.is_closed():
             raise ValueError("会话已关闭，请重新打开商品")
-        self.check(page, "1688.com")
+        text = self.check(page, "1688.com")
+        if re.search(r"(?m)^\s*(登录|请登录|免费登录)\s*$", text):
+            raise ValueError("商品页仍显示未登录，请在专用窗口登录后返回商品页")
         if urlsplit(page.url).path != urlsplit(url).path:
             raise ValueError("当前商品与任务不一致")
         self.blocked = False
@@ -64,3 +78,5 @@ class Browser:
             self.ctx.close()
         if self.driver:
             self.driver.stop()
+        self.ctx = self.driver = None
+        self.pages.clear()

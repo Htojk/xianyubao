@@ -53,7 +53,7 @@ def advance(job, data, browser, jobs):
             if not data["confirm"]:
                 return dict(current,step=10)
             url = current["url"]
-            if not browser.pages.get(url) or not current.get("recheck"):
+            if not browser.pages.get(url) or browser.pages[url].is_closed() or not current.get("recheck"):
                 browser.open(url)
                 return dict(current,recheck=True)
             latest = collect(browser,url)
