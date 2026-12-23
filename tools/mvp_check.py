@@ -45,11 +45,7 @@ def check(root, ctx):
 
     def run(n,text=None,confirm=True):
         j = next(j for j in jobs.all() if j["step"]==n and j.get("variant","青花")=="青花")
-        window.jobs=[j]
-        if not window.listing.count():
-            window.listing.addItem("id")
-            window.listing.setCurrentRow(0)
-        window.render()
+        window.rebuild(jobs.all(),j["id"])
         advance(j,dict(text=window.editor.toPlainText() if text is None else text,
                        confirm=confirm),b,jobs)
         print(n, end=" ",flush=True)
@@ -73,10 +69,7 @@ def check(root, ctx):
         run(17,"12345",False)
         run(17,"12345")
         run(18)
-        window.jobs=jobs.all()
-        window.listing.clear()
-        for j in window.jobs:
-            window.listing.addItem(j["id"])
+        window.rebuild(jobs.all())
         window.search.setText("https://www.goofish.com/item?id=12345")
         window.lookup()
         assert SOURCE in window.editor.toPlainText()

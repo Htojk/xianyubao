@@ -40,7 +40,7 @@ class ModelSettings(QWidget):
         self.clear.setChecked(False)
 
     def submit(self,action):
-        if not self.tasks.isEnabled():
+        if self.tasks.busy:
             self.status.setText("任务执行中，请稍后再试")
             return
         self.status.setText("正在处理…")

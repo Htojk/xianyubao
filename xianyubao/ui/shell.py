@@ -9,7 +9,7 @@ class Desktop(QWidget):
     def __init__(self, prefill="", load=True):
         super().__init__()
         self.setObjectName("Desktop")
-        self.setWindowTitle("闲鱼宝   /   0.5.0")
+        self.setWindowTitle("闲鱼宝   /   0.6.0")
         self.setWindowIcon(icon("store"))
         self.resize(1120,760)
         self.setMinimumSize(940,640)
@@ -69,12 +69,21 @@ class Desktop(QWidget):
 
     def select_job(self, key):
         t = self.tasks
+        archived=next((j for j in t.archived if j["id"]==key),None)
+        if archived:
+            from PySide6.QtWidgets import QDialog,QPlainTextEdit
+            dialog=QDialog(self)
+            dialog.setWindowTitle("货源详情 · 铺货任务已移除")
+            dialog.resize(590,360)
+            view=QPlainTextEdit()
+            view.setReadOnly(True)
+            view.setPlainText("\n".join(str(archived.get(k,"")) for k in
+                ("title","listing","url","shop","variant","sku","terms")))
+            QVBoxLayout(dialog).addWidget(view)
+            dialog.exec()
+            return
         if t.current().get("id") != key:
-            t.search.clear()
-            for i,j in enumerate(t.jobs):
-                t.listing.item(i).setHidden(False)
-                if j["id"]==key:
-                    t.listing.setCurrentRow(i)
+            t.select_job(key)
         self.show_page(1)
 
     def report(self, message):
@@ -89,25 +98,25 @@ class Desktop(QWidget):
         self.new_ids.update(ids)
         if ids:
             self.show_page(1)
-        if self.tasks.isEnabled():
+        if not self.tasks.busy:
             self.tasks.send({"action":"start","ids":sorted(self.new_ids)})
         else:
             self.reload_pending=True
 
     def loaded(self, jobs):
-        self.board.update_jobs(jobs)
+        self.board.update_jobs(jobs+self.tasks.archived)
         if self.reload_pending:
             self.reload_pending=False
             self.tasks.send({"action":"start","ids":sorted(self.new_ids)})
         elif self.new_ids:
             created = next((j for j in jobs if j["id"] in self.new_ids), None)
             self.new_ids.clear()
-            if created:
+            if created and self.tasks.follow:
                 self.board.filter(1)
                 self.select_job(created["id"])
 
     def closeEvent(self,event):
-        if self.importer.process.state()!=QProcess.ProcessState.NotRunning or not self.tasks.isEnabled():
+        if self.importer.process.state()!=QProcess.ProcessState.NotRunning or self.tasks.busy:
             event.ignore()
             return
         self.tasks.proc.closeWriteChannel()

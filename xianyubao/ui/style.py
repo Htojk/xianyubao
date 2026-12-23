@@ -4,6 +4,13 @@ QDialog, QWidget#Desktop { background:#f4f6fa; }
 QFrame#header,QFrame#card,QPushButton#metric { background:white; border:1px solid #dfe5ee; border-radius:14px; }
 QFrame#header {border:0; border-radius:0; border-bottom:1px solid #e2e7ee;}
 QLabel {background:transparent;}
+QComboBox { background:white; border:1px solid #d7e0eb; padding:8px; border-radius:7px; }
+QPushButton#stage {padding:9px 2px; font-size:9pt; color:#146856; background:#e0f3ec;}
+QPushButton#stage:checked {color:white; background:#233e60;}
+QPushButton#stage:disabled {color:#79879a; background:#e9edf4;}
+QPushButton#remove {background:#ffeded; color:#b33a34; padding:7px 13px;}
+QPushButton#remove:disabled {color:#8e98a6;background:#e5eaf0;}
+QLabel#activity {background:#def6ef;color:#106854;border-radius:8px;padding:8px;}
 QLabel#logo {background:#ffda38; border-radius:12px;}
 QLabel#brand {font-size:17pt;font-weight:800;}
 QLabel#heading {font-size:13pt;font-weight:700;}

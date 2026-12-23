@@ -1,5 +1,7 @@
 import json
 import sys
+from .progress import Progress, families, preferred
+from PySide6.QtWidgets import QListWidgetItem
 from PySide6.QtCore import QProcess, Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter,QLineEdit)
@@ -15,13 +17,19 @@ class Tasks(QWidget):
     def __init__(self):
         super().__init__()
         self.jobs = []
+        self.groups=[]
+        self.busy=False
+        self.follow=True
+        self.archived=[]
+        self.drafts={}
+        self.editing=None
         self.proc = QProcess(self)
         self.proc.readyReadStandardOutput.connect(self.receive)
         self.proc.finished.connect(lambda: self.unlock("任务进程已退出，请刷新"))
         layout = QVBoxLayout(self)
         split = QSplitter()
         self.listing = QListWidget()
-        self.listing.currentRowChanged.connect(self.render)
+        self.listing.currentRowChanged.connect(self.select_row)
         split.addWidget(self.listing)
         pane = QWidget()
         right = QVBoxLayout(pane)
@@ -29,6 +37,7 @@ class Tasks(QWidget):
         self.heading.setObjectName("heading")
         self.heading.setTextFormat(Qt.TextFormat.PlainText)
         right.addWidget(self.heading)
+        self.heading.setWordWrap(True)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
         from .review import SplitReview
@@ -52,50 +61,109 @@ class Tasks(QWidget):
         for b in (self.refresh, self.login, self.extra, self.ok):
             buttons.addWidget(b)
         right.addLayout(buttons)
-        split.addWidget(pane)
-        split.setSizes([250, 600])
+        self.progress=Progress(self,pane)
+        split.addWidget(self.progress)
+        split.setCollapsible(0,False)
+        split.setCollapsible(1,False)
+        split.setSizes([255, 770])
 
+        self.activity=QLabel()
+        self.activity.setObjectName("activity")
+        self.activity.hide()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("刷新后按闲鱼 ID、详情链接、1688 ID、店铺或商品名查询，回车搜索")
+        self.search.setPlaceholderText("搜索链接任务 · 输入 1688 链接、商品名、规格、店铺或闲鱼 ID 后回车")
         self.search.returnPressed.connect(self.lookup)
         layout.addWidget(self.search)
+        layout.addWidget(self.activity)
         layout.addWidget(split)
         self.refresh.clicked.connect(lambda: self.send({}))
         self.extra.clicked.connect(lambda: self.submit(False))
         self.ok.clicked.connect(lambda: self.submit(True))
         self.render()
 
+    def status(self,j):
+        if j.get("error"):
+            return "需处理 · "+STEPS.get(j["step"],"")
+        return STEPS.get(j["step"],"已绑定" if j["step"]==19 else "已拆分")
+
+    def rebuild(self,jobs,key=None):
+        self.jobs=jobs
+        valid={(j["id"],j.get("rev")) for j in jobs}
+        self.drafts={k:v for k,v in self.drafts.items() if k in valid}
+        if self.editing not in valid:
+            self.editing=None
+        grouped=families(jobs)
+        self.groups=list(grouped.values())
+        self.listing.blockSignals(True)
+        self.listing.clear()
+        index=0
+        for i,rows in enumerate(self.groups):
+            parent=next((j for j in rows if "parent" not in j),rows[0])
+            product=preferred(rows)
+            title=parent.get("title") or parent.get("snapshot",{}).get("title") or "1688 商品"
+            done=sum(j["step"]==19 for j in rows)
+            label=self.status(product)
+            if len(rows)>1:
+                label+=f"   {done}/{len(rows)-1}"
+            item=QListWidgetItem(title[:17]+"\n"+str(parent["source"])+" · "+label)
+            item.setToolTip(title+"\n"+parent.get("url",""))
+            self.listing.addItem(item)
+            if any(j["id"]==key for j in rows):
+                index=i
+        self.listing.setCurrentRow(index if jobs else -1)
+        self.listing.blockSignals(False)
+        self.progress.show_family(self.groups[index] if jobs else [],key)
+
+    def select_row(self,i):
+        if not self.groups and self.jobs:
+            self.groups=list(families(self.jobs).values())
+        self.follow=False
+        self.progress.show_family(self.groups[i] if 0<=i<len(self.groups) else [])
+
+    def select_job(self,key):
+        self.follow=False
+        self.search.clear()
+        self.rebuild(self.jobs,key)
+
     def lookup(self):
         from ..domain.item import item_id
-        text = self.search.text().strip()
+        text=self.search.text().strip().casefold()
         try:
-            text = item_id(text)
+            text=item_id(text)
         except ValueError:
             pass
-        hits = []
-        for i,j in enumerate(self.jobs):
-            match = not text or (j["step"]==19 and (text in (j["item"],j["source"])
-                     or (not text.isdecimal() and any(text in j[k] for k in ("shop","title")))))
+        hits=[]
+        for i,rows in enumerate(self.groups):
+            match=next((j for j in rows if any(text in str(j.get(k,"")).casefold()
+                        for k in ("item","source","title","url","shop","variant","listing"))),None)
             self.listing.item(i).setHidden(not match)
             if match:
-                hits.append(i)
-        self.listing.setCurrentRow(hits[0] if hits else -1)
-        if not hits:
-            self.info.setText("无匹配记录，短链请先手动打开后粘贴完整链接")
+                hits.append((i,match["id"]))
+        self.listing.setCurrentRow(hits[0][0] if hits else -1)
+        if hits:
+            self.progress.show_family(self.groups[hits[0][0]],hits[0][1])
+        else:
+            self.info.setText("没有匹配的链接任务")
 
     def current(self):
-        i = self.listing.currentRow()
-        return self.jobs[i] if 0 <= i < len(self.jobs) else {}
+        rows=self.progress.rows
+        key=self.progress.products.currentData()
+        return next((j for j in rows if j["id"]==key),rows[0] if rows else {})
+
 
     def render(self, *_):
         j = self.current()
+        self.progress.update_view(j)
         n = j.get("step")
+        if self.editing:
+            self.drafts[self.editing]=(self.split_review.values(),self.split_review.shop.text())
+            self.editing=None
         self.info.clear()
         self.split_review.hide()
         self.account.hide()
         self.editor.show()
         self.editor.setPlaceholderText("")
-        self.heading.setText(f"N{n:02d}   {STEPS[n]}   {j.get('variant','')}" if n in STEPS else
+        self.heading.setText(f"N{n:02d}   {STEPS[n]}   {j.get('variant','')[:40]}" if n in STEPS else
                              "货源详情" if n==19 else "已拆分，请选择下方规格任务" if n==0 else "任务队列")
         self.thumbs.clear()
         if j.get("images"):
@@ -116,6 +184,7 @@ class Tasks(QWidget):
             11:"核对变化" if j.get("recheck") else "打开货源复核",12:"尝试填表并检查",13:"确认当前表单",
             14:"登记人工发布",15:"进入核验",16:"查找候选",17:"确认本人商品",18:"保存货源"}.get(n,"继续"))
         self.ok.setEnabled(n in STEPS)
+        self.heading.setMaximumWidth(760)
         self.editor.setReadOnly(True)
         self.hint.setText("先点「登录 1688」，可用手机扫码。登录完成后点「打开商品」重新载入，核对商品后确认。"
                           if n == 2 else "刷新队列后选择商品")
@@ -251,6 +320,10 @@ class Tasks(QWidget):
             self.hint.setTextFormat(Qt.TextFormat.PlainText)
             self.hint.setText("来源："+snap["title"][:90]+"\n"+j.get("origin","")+
                 "。相同产品名合并为一条，清空产品名排除。请核对单件运费、价格与库存，包邮填 0。")
+            self.editing=(j["id"],j.get("rev"))
+            if self.editing in self.drafts:
+                rows,shop=self.drafts[self.editing]
+                j=dict(j,proposal=rows,members=rows,shop=shop)
             self.split_review.load(j)
             self.split_review.show()
             self.editor.hide()
@@ -308,14 +381,24 @@ class Tasks(QWidget):
 
     def send(self, req):
         self.refreshing = not req
+        self.request=req.get("action")
+        self.busy=True
+        self.follow=True
         self.setEnabled(False)
         self.info.setText("正在处理，请稍候…")
         if self.proc.state() == QProcess.ProcessState.NotRunning:
             self.proc.start(sys.executable, ["--tasks"] if getattr(sys, "frozen", False) else ["-m", "xianyubao.worker.tasks"])
         self.proc.write((json.dumps(req) + "\n").encode())
 
-    def unlock(self, message):
+    def idle(self):
+        self.busy=False
+        self.activity.hide()
+        self.progress.pages.widget(0).setEnabled(True)
         self.setEnabled(True)
+        self.progress.remove.setEnabled(not any(14<=j["step"]<=18 for j in self.progress.rows))
+
+    def unlock(self, message):
+        self.idle()
         self.info.setText(message)
         self.notice.emit(message)
 
@@ -323,33 +406,40 @@ class Tasks(QWidget):
         while self.proc.canReadLine():
             result = json.loads(bytes(self.proc.readLine()))
             if "progress" in result:
-                self.info.setText("自动处理中 · "+STEPS[result["progress"]])
+                self.setEnabled(True)
+                self.progress.pages.widget(0).setEnabled(False)
+                active=next(j for j in result["jobs"] if j["id"]==result["key"])
+                selected=self.current().get("id")
+                previous=self.progress.pages.currentIndex()
+                inspected=next((i for i,b in enumerate(self.progress.buttons) if b.isChecked()),None)
+                self.rebuild(result["jobs"],result["key"] if self.follow else selected)
+                if not self.follow and previous and inspected is not None and self.progress.buttons[inspected].isEnabled():
+                    self.progress.inspect(inspected)
+                self.activity.setText(f"正在处理   ·   1688 {active['source']}    /    {STEPS[result['progress']]}    ·    可切换链接查看进度")
+                self.activity.show()
                 continue
             if "config" in result:
                 self.settings_received.emit(result["config"])
             if result.get("model_notice"):
-                self.setEnabled(True)
+                self.idle()
                 self.info.clear()
                 self.model_notice.emit(result["message"])
                 continue
             self.unlock(result["message"])
             if result["message"]:
                 continue
-            key = result.get("focus",self.current().get("id"))
+            key = self.current().get("id")
+            if self.follow:
+                key=result.get("focus",key)
+                if self.request=="split":
+                    row=next((j for j in result["jobs"] if j["id"]==key),None)
+                    if row:
+                        key=preferred(families(result["jobs"])[family_id(row)])["id"]
             if not self.current().get("auto") and self.current().get("step")==17 and any(j["id"]==key and j["step"]==17 for j in result["jobs"]):
                 if not getattr(self,"refreshing",False):
                     self.info.setText("请核对已打开的详情页，确认无误后再继续")
                     continue
             self.search.clear()
-            self.listing.clear()
-            self.jobs = result["jobs"]
-            for j in self.jobs:
-                self.listing.addItem(f"{j['source']} {j.get('variant','')} · {STEPS.get(j['step'], '已拆分' if not j['step'] else '已绑定')}")
-            self.listing.setCurrentRow(next((i for i,j in enumerate(self.jobs) if j["id"] == key), 0))
-            if self.current().get("step")==0:
-                child=next((i for i,j in enumerate(self.jobs) if j.get("parent")==key and j["step"]==13),None)
-                if child is None:
-                    child=next((i for i,j in enumerate(self.jobs) if j.get("parent")==key),None)
-                if child is not None:
-                    self.listing.setCurrentRow(child)
+            self.archived=result.get("archived",[])
+            self.rebuild(result["jobs"],key)
             self.loaded.emit(self.jobs)

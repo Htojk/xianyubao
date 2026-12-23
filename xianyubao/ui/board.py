@@ -91,7 +91,7 @@ class Accounts(QDialog):
         tasks.model_notice.connect(self.ai.status.setText)
 
     def login(self, tasks, action):
-        if not tasks.isEnabled():
+        if tasks.busy:
             self.status.setText("正在处理其他任务，请稍候")
             return
         for button in self.actions:
@@ -221,6 +221,10 @@ class Board(QWidget):
         self.table.hide()
 
     def update_jobs(self, jobs):
+        from .progress import families,preferred
+        listings=[j for j in jobs if j["step"]==19]
+        active=[j for j in jobs if j["step"] not in (0,19)]
+        jobs=listings+[preferred(rows) for rows in families(active).values()]
         self.jobs = jobs
         for i,number in enumerate(self.counters):
             number.setText(str(sum(bucket(j["step"])==i for j in jobs)))
@@ -265,4 +269,4 @@ class Board(QWidget):
             ["还没有已铺货商品","暂无待处理任务","没有待核实的发布"][self.mode])
         self.emptyHint.setText("试试其他关键词" if q else
             ["商品发布并绑定货源后，会在这里显示。","点击「新建铺货」添加 1688 商品。","等待确认发布结果的商品会在这里显示。"][self.mode])
-        self.total.setText(f"共 {len(self.rows)} 条   ·   "+["已核实并绑定货源，价格为发布时记录","不含已拆分的父任务","核实前请勿重复发布"][self.mode])
+        self.total.setText(f"共 {len(self.rows)} 条   ·   "+["已核实并绑定货源，价格为发布时记录","按 1688 链接统计，拆分后仍为一条任务","核实前请勿重复发布"][self.mode])

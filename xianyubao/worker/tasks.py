@@ -18,7 +18,7 @@ def main():
     browser = Browser(jobs.root)
     model=Model(jobs.root)
     def progress(key,n):
-        print(json.dumps(dict(progress=n,key=key)),flush=True)
+        print(json.dumps(dict(progress=n,key=key,jobs=jobs.all())),flush=True)
     agent=Agent(jobs,browser,model,progress)
     try:
         for line in sys.stdin.buffer:
