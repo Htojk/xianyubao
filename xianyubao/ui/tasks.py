@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -75,8 +75,21 @@ class Tasks(QWidget):
             self.extra.setVisible(True)
             self.extra.setText("返回修改")
 
+        if n == 6:
+            self.hint.setText("每行一张，首行作封面。已跳过前两张，按需编辑。仅选有使用权的商品图，最多九张。")
+            self.editor.setReadOnly(False)
+            self.editor.setPlainText("\n".join(j.get("images",j["snapshot"]["photos"][2:11])))
+            self.extra.setVisible(True)
+            self.extra.setText("添加本地图片")
+
     def submit(self, confirm):
         j = self.current()
+        if j.get("step") == 6 and not confirm:
+            from PySide6.QtWidgets import QFileDialog
+            paths, _ = QFileDialog.getOpenFileNames(self, "商品图片", "", "图片 (*.jpg *.png *.jpeg *.webp)")
+            if paths:
+                self.editor.appendPlainText("\n".join(paths))
+            return
         if j:
             self.send(dict(id=j["id"], rev=j["rev"], confirm=confirm,
                            text=self.editor.toPlainText()))

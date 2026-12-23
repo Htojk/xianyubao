@@ -24,6 +24,9 @@ def advance(job, data, browser, jobs):
             if not data["confirm"]:
                 return dict(current, step=4)
             return dict(current, step=0)
+        elif n == 6:
+            from ..adapters.photos import prepare
+            current["images"] = prepare(data["text"], browser, jobs.root / "images")
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1
