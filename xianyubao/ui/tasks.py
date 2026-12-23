@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {16: "核验结果", 15: "人工发布", 14: "登记发布意图", 13: "发布前确认", 12: "填写闲鱼", 11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {17: "核对详情链接", 16: "核验结果", 15: "人工发布", 14: "登记发布意图", 13: "发布前确认", 12: "填写闲鱼", 11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -166,6 +166,14 @@ class Tasks(QWidget):
             self.hint.setText("仅核验，不重发。可在专用浏览器打开已发布的商品详情，再继续；未找到时可手动补链。")
             self.editor.setPlainText(j["draft"])
 
+        if n == 17:
+            self.hint.setText("输入闲鱼商品 ID 或完整分享链接，先点打开详情。请核对卖家、规格、价格及发布时间，确定是本人本次发布后再确认。")
+            self.extra.setVisible(True)
+            self.extra.setText("打开详情")
+            self.editor.setReadOnly(False)
+            self.editor.setPlainText(j["candidates"][0] if len(j["candidates"])==1 else "")
+            self.info.setText("卖家 "+j["account"]+" 规格 "+j["variant"]+" 候选 "+", ".join(j["candidates"]))
+
     def submit(self, confirm):
         j = self.current()
         if j.get("step") == 6 and not confirm:
@@ -179,6 +187,7 @@ class Tasks(QWidget):
                            text=self.editor.toPlainText()))
 
     def send(self, req):
+        self.refreshing = not req
         self.setEnabled(False)
         self.info.setText("正在处理，请稍候…")
         if self.proc.state() == QProcess.ProcessState.NotRunning:
@@ -196,6 +205,10 @@ class Tasks(QWidget):
             if result["message"]:
                 continue
             key = self.current().get("id")
+            if self.current().get("step")==17 and any(j["id"]==key and j["step"]==17 for j in result["jobs"]):
+                if not getattr(self,"refreshing",False):
+                    self.info.setText("请核对已打开的详情页，确认无误后再继续")
+                    continue
             self.listing.clear()
             self.jobs = result["jobs"]
             for j in self.jobs:

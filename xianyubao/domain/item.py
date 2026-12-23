@@ -2,6 +2,11 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 
+def confirm_item(job, text):
+    if not all(v in text for v in (job["account"],job["variant"],job["title"][:8])):
+        raise ValueError("详情的账号、规格或商品名未匹配，不予绑定")
+
+
 def item_id(text):
     text = text.strip()
     if re.fullmatch(r"[1-9][0-9]{0,19}",text):

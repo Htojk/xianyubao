@@ -88,6 +88,18 @@ def advance(job, data, browser, jobs):
         elif n == 16:
             from ..adapters.publish import candidates
             current["candidates"] = candidates(browser,current)
+        elif n == 17:
+            from ..domain.item import item_id, confirm_item
+            item = item_id(data["text"])
+            url = "https://www.goofish.com/item?id="+item
+            if not data["confirm"]:
+                browser.open(url)
+                return current
+            page = browser.pages.get(url)
+            if not page or page.is_closed() or item_id(page.url)!=item:
+                raise ValueError("请先打开对应详情核对")
+            confirm_item(current,browser.check(page,"goofish.com"))
+            current.update(item=item,listing=url,outcome="confirmed")
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1
