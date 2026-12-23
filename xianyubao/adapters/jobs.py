@@ -38,6 +38,7 @@ class Jobs:
 
     def save(self, data):
         with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
             if data["step"] == 19:
                 try:
                     self.db.execute("INSERT INTO mappings VALUES(?,?,?)",
