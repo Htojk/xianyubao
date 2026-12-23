@@ -11,14 +11,15 @@ from PySide6.QtWidgets import (
 class ImportWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("闲鱼宝 · 商品导入 0.2.0")
+        self.setWindowTitle("闲鱼宝 · 商品导入 0.3.0")
         self.resize(820, 540)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("1688 商品链接 · 每行一条，支持电脑端和手机端，自动忽略空行"))
         self.links = QPlainTextEdit()
         self.links.setPlaceholderText("https://detail.1688.com/offer/123456789.html")
         self.button = QPushButton("导入到待采集队列")
-        self.message = QLabel("仅保存到本机，当前版本不会打开商品页面。")
+        self.button.setObjectName("primary")
+        self.message = QLabel("导入后切换到任务与货源，打开商品并确认登录。")
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["原行号", "处理结果", "规范链接"])
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
@@ -83,7 +84,12 @@ def main():
     tasks = Tasks()
     tabs.addTab(window, "导入")
     tabs.addTab(tasks, "任务")
-    tabs.setWindowTitle("闲鱼宝")
+    from .style import STYLE
+    app.setStyleSheet(STYLE)
+    tabs.setTabText(1, "任务与货源")
+    tabs.currentChanged.connect(lambda index: tasks.send({}) if index==1 and tasks.isEnabled() and not tasks.jobs else None)
+    window.process.finished.connect(lambda *_: tasks.send({}) if tasks.isEnabled() else None)
+    tabs.setWindowTitle("闲鱼宝   /   0.3.0")
     tabs.resize(1020, 680)
     tabs.show()
     def shutdown():

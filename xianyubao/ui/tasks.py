@@ -1,6 +1,6 @@
 import json
 import sys
-from PySide6.QtCore import QProcess
+from PySide6.QtCore import QProcess, Qt
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
@@ -21,13 +21,17 @@ class Tasks(QWidget):
         split.addWidget(self.listing)
         pane = QWidget()
         right = QVBoxLayout(pane)
+        self.heading = QLabel()
+        self.heading.setObjectName("heading")
+        self.heading.setTextFormat(Qt.TextFormat.PlainText)
+        right.addWidget(self.heading)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
         self.editor = QPlainTextEdit()
         self.thumbs = QLabel()
         right.addWidget(self.thumbs)
         self.info = QLabel()
-        self.info.setTextFormat(__import__("PySide6.QtCore", fromlist=["Qt"]).Qt.TextFormat.PlainText)
+        self.info.setTextFormat(Qt.TextFormat.PlainText)
         self.info.setWordWrap(True)
         for w in (self.hint, self.editor, self.info):
             right.addWidget(w)
@@ -76,6 +80,10 @@ class Tasks(QWidget):
     def render(self, *_):
         j = self.current()
         n = j.get("step")
+        self.info.clear()
+        self.editor.setPlaceholderText("")
+        self.heading.setText(f"N{n:02d}   {STEPS[n]}   {j.get('variant','')}" if n in STEPS else
+                             "货源详情" if n==19 else "已拆分，请选择下方规格任务" if n==0 else "任务队列")
         self.thumbs.clear()
         if j.get("images"):
             from PySide6.QtGui import QPixmap, QPainter
@@ -89,6 +97,11 @@ class Tasks(QWidget):
             self.thumbs.setPixmap(canvas)
         self.extra.setText("打开商品")
         self.extra.setVisible(n == 2)
+        self.ok.setObjectName("primary")
+        self.ok.setText({2:"已登录，确认商品",3:"读取页面",4:"整理规格",5:"确认创建任务",6:"处理图片",
+            7:"提交采购条件",8:"确认报价",9:"生成文案",10:"保存审核稿",
+            11:"核对变化" if j.get("recheck") else "打开货源复核",12:"尝试填表并检查",13:"确认当前表单",
+            14:"登记人工发布",15:"进入核验",16:"查找候选",17:"确认本人商品",18:"保存货源"}.get(n,"继续"))
         self.ok.setEnabled(n in STEPS)
         self.editor.setReadOnly(True)
         self.hint.setText("先打开商品，在专用窗口完成登录并核对账号和商品，再确认。"
@@ -242,8 +255,13 @@ class Tasks(QWidget):
                 if not getattr(self,"refreshing",False):
                     self.info.setText("请核对已打开的详情页，确认无误后再继续")
                     continue
+            self.search.clear()
             self.listing.clear()
             self.jobs = result["jobs"]
             for j in self.jobs:
                 self.listing.addItem(f"{j['source']} {j.get('variant','')} · {STEPS.get(j['step'], '已拆分' if not j['step'] else '已绑定')}")
             self.listing.setCurrentRow(next((i for i,j in enumerate(self.jobs) if j["id"] == key), 0))
+            if self.current().get("step")==0:
+                child=next((i for i,j in enumerate(self.jobs) if j.get("parent")==key),None)
+                if child is not None:
+                    self.listing.setCurrentRow(child)
