@@ -4,7 +4,9 @@ from .graphs import IMPORT, LISTING
 
 def advance(job, data, browser, jobs):
     n = job["step"]
-    name = (IMPORT + LISTING)[n - 1]
+    names = IMPORT + LISTING
+    if not 2 <= n <= len(names):
+        raise ValueError("已完成任务不能重复执行")
 
     def run(state):
         current = state.copy()
@@ -117,9 +119,20 @@ def advance(job, data, browser, jobs):
         return current
 
     graph = StateGraph(dict)
-    graph.add_node(name, run)
-    graph.add_edge(START, name)
-    graph.add_edge(name, END)
-    result = graph.compile().invoke(job)
-    if result != job:
-        jobs.save(result)
+    # Each UI command authorizes one business step. The revision is committed
+    # before returning to the desktop, including conditional returns for edits.
+    def checkpoint(result):
+        if result != job:
+            jobs.save(result)
+        return result
+
+    graph.add_node("persist_step", checkpoint)
+    graph.add_edge("persist_step", END)
+    routes = {}
+    for step in (range(2, 6) if n < 6 else range(6, 19)):
+        name = names[step - 1]
+        routes[step] = name
+        graph.add_node(name, run)
+        graph.add_edge(name, "persist_step")
+    graph.add_conditional_edges(START, lambda state: state["step"], routes)
+    graph.compile().invoke(job)
