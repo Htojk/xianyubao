@@ -1,6 +1,10 @@
 """离线演示。只生成模拟轨迹，不连接平台，不创建业务记录。"""
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+for key in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
+    os.environ[key] = "false"
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command, interrupt
