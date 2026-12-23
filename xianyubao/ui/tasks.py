@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {15: "人工发布", 14: "登记发布意图", 13: "发布前确认", 12: "填写闲鱼", 11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {16: "核验结果", 15: "人工发布", 14: "登记发布意图", 13: "发布前确认", 12: "填写闲鱼", 11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -161,6 +161,10 @@ class Tasks(QWidget):
         if n == 15:
             self.hint.setText("已登记。先查闲鱼是否已发布。仅在确定本次从未提交且原页面仍在时，由你手动点击一次发布。已点过、重启或不确定时不要再点，直接继续核实。")
             self.editor.setPlainText(j["account"]+"\n"+j["draft"])
+
+        if n == 16:
+            self.hint.setText("仅核验，不重发。可在专用浏览器打开已发布的商品详情，再继续；未找到时可手动补链。")
+            self.editor.setPlainText(j["draft"])
 
     def submit(self, confirm):
         j = self.current()

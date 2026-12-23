@@ -17,6 +17,20 @@ def verify(values, job, count, incomplete):
         raise ValueError("标题不一致")
 
 
+def candidates(browser, job):
+    from ..domain.item import item_id
+    matches = set()
+    for page in browser.ctx.pages if browser.ctx else []:
+        try:
+            item = item_id(page.url)
+        except ValueError:
+            continue
+        text = browser.check(page, "goofish.com")
+        if job["account"] in text and job["variant"] in text:
+            matches.add(item)
+    return sorted(matches)
+
+
 def approve(page, account):
     import time
     if not account.strip() or account.strip() not in page.locator("body").inner_text():

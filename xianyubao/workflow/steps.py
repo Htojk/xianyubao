@@ -85,6 +85,9 @@ def advance(job, data, browser, jobs):
             if not current.get("attempt"):
                 raise ValueError("缺少发布意图")
             current["outcome"]="unknown"
+        elif n == 16:
+            from ..adapters.publish import candidates
+            current["candidates"] = candidates(browser,current)
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1
