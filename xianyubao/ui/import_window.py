@@ -78,9 +78,17 @@ class ImportWindow(QWidget):
 def main():
     app = QApplication(sys.argv)
     window = ImportWindow()
+    if len(sys.argv)==2 and sys.argv[1].startswith("https://"):
+        window.links.setPlainText(sys.argv[1])
     from PySide6.QtWidgets import QTabWidget
     from .tasks import Tasks
-    tabs = QTabWidget()
+    class MainTabs(QTabWidget):
+        def closeEvent(self, event):
+            if (window.process.state()!=QProcess.ProcessState.NotRunning or not tasks.isEnabled()):
+                event.ignore()
+                return
+            super().closeEvent(event)
+    tabs = MainTabs()
     tasks = Tasks()
     tabs.addTab(window, "导入")
     tabs.addTab(tasks, "任务")
