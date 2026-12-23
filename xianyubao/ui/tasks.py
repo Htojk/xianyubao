@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {3: "采集商品", 2: "登录核对"}
+STEPS = {4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -60,6 +60,12 @@ class Tasks(QWidget):
         if n == 3:
             self.hint.setText("采集当前页面可见的商品资料。若已重启，先重新打开商品并确认已登录。")
             self.extra.setVisible(True)
+
+        if n == 4:
+            self.hint.setText("第一行商品名，第二行店铺名，之后每行一条 规格名|SKU编号 。按下方采集证据核对，编号未知请留空。")
+            self.editor.setReadOnly(False)
+            self.editor.setPlainText(j["snapshot"]["title"]+"\\n\\n".replace("\\n","\n"))
+            self.info.setText(" · ".join(j["snapshot"]["evidence"])[:360])
 
     def submit(self, confirm):
         j = self.current()

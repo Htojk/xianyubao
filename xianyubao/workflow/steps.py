@@ -17,6 +17,9 @@ def advance(job, data, browser, jobs):
         elif n == 3:
             from ..adapters.source import collect
             current["snapshot"] = collect(browser, current["url"])
+        elif n == 4:
+            from ..domain.variants import group
+            current.update(group(data["text"]))
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1
