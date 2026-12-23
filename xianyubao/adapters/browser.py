@@ -41,7 +41,7 @@ class Browser:
         if not (host == domain or host.endswith("." + domain)):
             raise ValueError("请完成登录并返回商品页面")
         text = page.locator("body").inner_text(timeout=5000)
-        if re.search("访问过于频繁|安全验证|滑动验证|请先登录|操作频繁|账号存在风险", text):
+        if "验证码拦截" in page.title() or "/punish" in page.url or re.search("访问过于频繁|安全验证|滑动验证|请先登录|操作频繁|账号存在风险", text):
             self.blocked = True
             raise ValueError("请人工完成验证或等待限制解除")
         return text

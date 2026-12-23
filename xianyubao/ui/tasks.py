@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {11: "货源复核", 10: "审核文案", 9: "生成文案", 8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -128,6 +128,14 @@ class Tasks(QWidget):
             self.editor.setPlainText(j["draft"])
             self.extra.setVisible(True)
             self.extra.setText("重选图 / 改成本")
+
+        if n == 11:
+            self.extra.setVisible(True)
+            self.extra.setText("返回审核")
+            self.hint.setText("确认后重新打开货源。对照页面核实规格、库存、地区和采购价，输入 已核对 再确认。若有变化请返回修正。")
+            self.editor.setReadOnly(False)
+            self.editor.clear()
+            self.info.setText(j["variant"]+" "+j["sku"]+"\n"+j["terms"])
 
     def submit(self, confirm):
         j = self.current()

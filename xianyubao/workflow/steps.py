@@ -48,6 +48,20 @@ def advance(job, data, browser, jobs):
             if not data["confirm"]:
                 return dict(current,step=6,previous=data["text"])
             current["draft"] = review(current,data["text"])
+        elif n == 11:
+            from ..adapters.source import collect
+            if not data["confirm"]:
+                return dict(current,step=10)
+            url = current["url"]
+            if not browser.pages.get(url) or not current.get("recheck"):
+                browser.open(url)
+                return dict(current,recheck=True)
+            latest = collect(browser,url)
+            if latest["evidence"] != current["snapshot"]["evidence"] or latest["title"] != current["snapshot"]["title"]:
+                return dict(current,step=7,snapshot=latest,recheck=False,previous=current["draft"])
+            if data["text"].strip() != "已核对":
+                raise ValueError("请对照页面核实规格、库存、运费与价格后输入 已核对")
+            current["recheck"] = False
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1

@@ -12,6 +12,7 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(waits, [3, 3])
         page = Mock(url="https://detail.1688.com/offer/123.html")
         b.pages[page.url] = page
+        page.title.return_value = "商品"
         page.is_closed.return_value = False
         body = page.locator.return_value.inner_text
         body.return_value = "访问过于频繁"
