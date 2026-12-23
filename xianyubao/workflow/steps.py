@@ -8,9 +8,15 @@ def advance(job, data, browser, jobs):
 
     def run(state):
         current = state.copy()
+        if n == 3 and not data["confirm"]:
+            browser.open(current["url"])
+            return current
         if n == 2:
             if not browser.session(current["url"], data.get("confirm")):
                 return current
+        elif n == 3:
+            from ..adapters.source import collect
+            current["snapshot"] = collect(browser, current["url"])
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1

@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {2: "登录核对"}
+STEPS = {3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -56,6 +56,10 @@ class Tasks(QWidget):
         self.hint.setText("先打开商品，在专用窗口完成登录并核对账号和商品，再确认。"
                           if n == 2 else "刷新队列后选择商品")
         self.editor.setPlainText(j.get("url", ""))
+
+        if n == 3:
+            self.hint.setText("采集当前页面可见的商品资料。若已重启，先重新打开商品并确认已登录。")
+            self.extra.setVisible(True)
 
     def submit(self, confirm):
         j = self.current()
