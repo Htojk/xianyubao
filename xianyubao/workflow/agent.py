@@ -80,6 +80,9 @@ class Agent:
             for child in reversed(keys):
                 self.run(child)
             return
+        if job["step"]==14:
+            self.save(job,13)
+            return
         if job["step"]==13 and req.get("action")!="publish":
             if req.get("action")!="refill":
                 return
@@ -95,7 +98,7 @@ class Agent:
             self.progress(j["id"],n)
             if n==2:
                 p=b.pages.get(j["url"])
-                if not p or p.is_closed():
+                if not p or p.is_closed() or (not b.blocked and p.url.split("?")[0]!=j["url"]):
                     p=b.open(j["url"])
                 else:
                     p.bring_to_front()
