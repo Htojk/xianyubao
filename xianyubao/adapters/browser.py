@@ -26,6 +26,27 @@ class Browser:
             self.login_page = page
         page.bring_to_front()
 
+    def login_goofish(self):
+        url = "https://www.goofish.com/"
+        page = self.pages.get(url)
+        if not page or page.is_closed() or urlsplit(page.url).hostname != "www.goofish.com":
+            page = self.open(url)
+        page.bring_to_front()
+        page.wait_for_timeout(1600)
+        self.check(page, "goofish.com")
+        if any(urlsplit(f.url).hostname in {"login.taobao.com","passport.goofish.com"}
+               and f != page.main_frame and f.frame_element().is_visible()
+               for f in page.frames):
+            return
+        entry = page.get_by_text("登录", exact=True).first
+        if not entry.is_visible():
+            entry = page.get_by_text("登录/注册", exact=True).first
+        if entry.is_visible():
+            self.action(lambda: entry.click(timeout=5000))
+            page.wait_for_timeout(900)
+            if urlsplit(page.url).hostname == "www.goofish.com":
+                self.check(page,"goofish.com")
+
     def action(self, fn):
         if self.blocked:
             raise ValueError("已暂停，请先人工处理验证或限流")
@@ -79,6 +100,9 @@ class Browser:
         if not (host == domain or host.endswith("." + domain)):
             raise ValueError("请完成登录并返回商品页面")
         text = page.locator("body").inner_text(timeout=5000)
+        if "非法访问" in text or "请使用正常浏览器" in text:
+            self.blocked = True
+            raise ValueError("平台限制了专用浏览器访问，已暂停。请按平台提示处理，勿重复尝试。")
         if "验证码拦截" in page.title() or "/punish" in page.url or re.search("访问过于频繁|安全验证|滑动验证|请先登录|操作频繁|账号存在风险", text):
             self.blocked = True
             raise ValueError("请人工完成验证或等待限制解除")
