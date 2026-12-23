@@ -4,7 +4,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter)
 
-STEPS = {7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
+STEPS = {8: "核算售价", 7: "核对采购", 6: "准备图片", 5: "确认拆分", 4: "整理规格", 3: "采集商品", 2: "登录核对"}
 
 
 class Tasks(QWidget):
@@ -88,6 +88,20 @@ class Tasks(QWidget):
             self.editor.setPlaceholderText("四川 1 50\n1 6.00 4.00 0")
             self.editor.setPlainText(j.get("terms",""))
             self.info.setText(" · ".join(j["snapshot"]["evidence"])[:300])
+
+        if n == 8:
+            from ..domain.quotes import quote, money
+            self.extra.setVisible(True)
+            self.extra.setText("修改成本")
+            self.hint.setText("每行数量和整单售价，可在利润区间内修改。若无解请返回核价。")
+            self.editor.setReadOnly(False)
+            try:
+                prices = quote(j["costs"])
+                self.editor.setPlainText("\n".join(f"{q} {money(prices[q])}" for q in sorted(prices,key=int)))
+            except ValueError as exc:
+                self.editor.clear()
+                self.hint.setText(str(exc))
+            self.info.setText("整单成本："+"  ".join(f"{q}件 {money(c)} 元" for q,c in j["costs"].items()))
 
     def submit(self, confirm):
         j = self.current()

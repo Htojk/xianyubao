@@ -31,6 +31,11 @@ def advance(job, data, browser, jobs):
             from ..domain.cost import costs
             current["costs"] = costs(data["text"])
             current["terms"] = data["text"]
+        elif n == 8:
+            from ..domain.quotes import quote
+            if not data["confirm"]:
+                return dict(current, step=7)
+            current["prices"] = quote(current["costs"],data["text"])
         else:
             raise ValueError("此节点尚未开放")
         current["step"] += 1
