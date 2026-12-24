@@ -9,15 +9,15 @@ def pricing(job, fmt=sale_price):
                      for q in sorted(job["prices"],key=int))
 
 
+def assemble(job, fields):
+    title,question,guide,selling,note = fields
+    return f"{title}\n{question}\n{guide}\n\n{selling}\n\n{pricing(job)}\n\n{note}"
+
+
 def compose(job):
     if job.get("members"):
-        count=len(job["members"])
-        name=job["title"]
-        if count==1:
-            return (f"{name}\n这款对应哪个规格？\n请以报价行中的规格名称为准。\n\n"
-                    f"本条仅含下方这一款。\n\n{pricing(job)}\n\n下单前请核对规格和收货地区。")
-        return (f"{name}\n这组有 {count} 款，怎么选？\n按规格名称对照图片和下方报价。\n\n"
-                f"各款分别计价，选好后请告知所需款式和数量。\n\n{pricing(job)}\n\n下单前请核对款式和收货地区。")
+        from .listing_copy import local_fields
+        return assemble(job,local_fields(job))
     return (f"{job['title']} {job['variant']}\n"
             "担心规格选错？\n请按下方规格和数量核对。\n\n"
             f"本条对应{job['variant']}，需要其他款式请先询问。\n\n"

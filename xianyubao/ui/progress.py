@@ -116,7 +116,8 @@ class Progress(QWidget):
         self.products.clear()
         self.products.setVisible(bool(products))
         for j in products:
-            name=j.get("title","")+"  ·  "+j.get("variant","")
+            detail=f"{len(j['members'])} 款" if j.get("members") else j.get("variant","")
+            name=j.get("title","")+"  ·  "+detail
             self.products.addItem(f"{self.task.status(j)}    {name[:64]}",j["id"])
         if rows:
             root=family_id(rows[0])

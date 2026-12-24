@@ -1,8 +1,8 @@
-import re
-from .classify import groups, clean
+from .classify import groups
 from .cost import costs
 from .quotes import quote, sale_price
-from .copy import compose
+from .copy import compose, assemble
+from .listing_copy import PROMPT, model_fields
 
 
 def split(job, rows, shop, *, draft_only=False):
@@ -33,17 +33,12 @@ def split(job, rows, shop, *, draft_only=False):
 
 
 def draft(job,model):
-    text=compose(job)
+    facts = dict(source=job.get("snapshot",{}).get("title",""),
+                 title=job["title"],specs=[r["spec"] for r in job["members"]])
     try:
-        result=model.ask(
-            '只依据货源标题、本组名称和本组规格写简短中文商品介绍。不引用其他组的款式，不复述完整规格清单。多款说明款式差异，单款只描述本款。不写金额、品牌、材质、成色、承诺或转让经历。'
-            '返回 {"question":"买家选购疑问","guide":"选择建议","description":"规格说明","note":"交易提醒"}，每字段一行。',
-            dict(source=job.get("snapshot",{}).get("title",""),title=job["title"],specs=[r["spec"] for r in job["members"]]))
+        result=model.ask(PROMPT,facts)
         if result is not None:
-            q,g,d,n=[clean(result[k],150) for k in ("question","guide","description","note")]
-            if re.search(r"￥|¥|元|包邮|保真|正品|全新|保证|无瑕疵|https?://",q+g+d+n):
-                raise ValueError
-            return f"{job['title']}\n{q}\n{g}\n\n{d}\n\n{text.split(chr(10)*2)[2]}\n\n{n}", "模型草稿"
-    except (ValueError,KeyError,TypeError):
-        return text,"模型生成失败，已使用模板"
-    return text,"本地模板"
+            return assemble(job,model_fields(result,facts)), "模型草稿"
+    except (ValueError,KeyError,TypeError,IndexError):
+        return compose(job),"模型生成失败，已使用模板"
+    return compose(job),"本地模板"

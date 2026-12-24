@@ -1,6 +1,7 @@
 import json
 import sys
 from .preview import PhotoStrip
+from .copy_review import CopyReview
 from .progress import Progress, families, preferred
 from PySide6.QtWidgets import QListWidgetItem
 from PySide6.QtCore import QProcess, Qt, Signal
@@ -48,12 +49,13 @@ class Tasks(QWidget):
         self.account=QLineEdit()
         self.account.setPlaceholderText("核对发布页后输入当前闲鱼昵称")
         self.editor = QPlainTextEdit()
+        self.copy_review = CopyReview()
         self.thumbs = PhotoStrip(compact=True)
         right.addWidget(self.thumbs)
         self.info = QLabel()
         self.info.setTextFormat(Qt.TextFormat.PlainText)
         self.info.setWordWrap(True)
-        for w in (self.hint, self.split_review,self.editor,self.account,self.info):
+        for w in (self.hint, self.split_review,self.copy_review,self.editor,self.account,self.info):
             right.addWidget(w)
         buttons = QHBoxLayout()
         self.login = QPushButton("登录 1688")
@@ -161,7 +163,7 @@ class Tasks(QWidget):
     def render(self, *_):
         j = self.current()
         if self.copy_key:
-            self.copy_edits[self.copy_key]=self.editor.toPlainText()
+            self.copy_edits[self.copy_key]=(self.editor.toPlainText() if self.copy_review.isHidden() else self.copy_review.values())
             self.copy_key=None
         self.progress.update_view(j)
         n = j.get("step")
@@ -171,6 +173,9 @@ class Tasks(QWidget):
         self.info.clear()
         self.heading.setToolTip("")
         self.split_review.hide()
+        self.copy_review.hide()
+        for widget in (self.hint,self.login,self.refresh,self.heading):
+            widget.show()
         self.account.hide()
         self.editor.show()
         self.editor.setPlaceholderText("")
@@ -320,12 +325,21 @@ class Tasks(QWidget):
             if n==7:
                 self.info.setText("最新页面："+" · ".join(j["latest"]["evidence"])[:240])
         elif n==10:
-            self.heading.setText("本地草稿  ·  "+j["title"][:40])
+            self.heading.setText(f"{j['title'][:32]}    ·    {len(j['members'])} 款    ·    {j.get('writer','本地草稿')}")
             self.copy_key=(j["id"],j["rev"])
-            self.editor.setPlainText(self.copy_edits.get(self.copy_key,j["draft"]))
-            self.editor.setReadOnly(False)
-            self.hint.setText(j.get("writer","")+"   ·   点击「素材定价」查看配图和价格。保存时请保留报价段。")
-            notes=[j.get("material_note","")]
+            edits=self.copy_edits.get(self.copy_key)
+            self.login.hide()
+            self.refresh.hide()
+            if self.copy_review.load(j,edits):
+                self.editor.hide()
+                self.hint.hide()
+                self.heading.hide()
+                self.copy_review.show()
+            else:
+                self.editor.setPlainText(edits if edits is not None else j["draft"])
+                self.editor.setReadOnly(False)
+                self.hint.setText("保留原稿格式。重新生成可使用分区编辑。")
+            notes=[j.get("writer","本地草稿"),j.get("material_note","")]
             if any(m.get("pending") for m in j["members"]):
                 notes.append("部分规格待核价")
             self.info.setText(" · ".join(filter(None,notes)))
@@ -365,7 +379,13 @@ class Tasks(QWidget):
                     if QMessageBox.question(self,"重新生成","确定覆盖当前文案？",QMessageBox.Yes | QMessageBox.No,
                                             QMessageBox.No)!=QMessageBox.Yes:
                         return
-                req.update(action="save_draft" if confirm else "rewrite",text=self.editor.toPlainText())
+                text=self.editor.toPlainText()
+                if not self.copy_review.isHidden():
+                    if confirm and not all(s.strip() for s in self.copy_review.values()):
+                        self.info.setText("请补齐开场、卖点和交易提醒")
+                        return
+                    text=self.copy_review.text()
+                req.update(action="save_draft" if confirm else "rewrite",text=text)
             if n in (11,12,13):
                 req.update(action="local_draft")
             if n==6:
