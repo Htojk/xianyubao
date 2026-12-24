@@ -12,6 +12,20 @@ from xianyubao.ui.review import SplitReview
 
 
 class Cluster(TestCase):
+    def test_serial_and_embedded_color(self):
+        specs = ["T-12-1 收纳盒【白色】opp", "T-12-2收纳盒【黑色】OPP",
+                 "T-12-3收纳盒【白色】裸装", "T-12-4收纳盒【黑色】裸装"]
+        snap = dict(title="收纳盒", specs=specs, offers={s:dict(price="6") for s in specs})
+        rows = classify(snap)["proposal"]
+        self.assertEqual([r["group"] for r in rows],
+                         ["T-12 收纳盒 OPP"]*2 + ["T-12 收纳盒 裸装"]*2)
+        self.assertEqual([r["spec"] for r in rows], specs)
+        for other in ["T-13-2收纳盒【黑色】opp", "T-12-2工具箱【黑色】opp",
+                      "T-12-2收纳盒【白色】opp"]:
+            rows = classify(dict(snap, specs=[specs[0],other],
+                                 offers={other:dict(price="6"), **snap["offers"]}))["proposal"]
+            self.assertNotEqual(rows[0]["group"], rows[1]["group"])
+
     def test_sets(self):
         cases = {
             "经典礼盒款-六件套": ["经典礼盒款-六件套难度一", "经典礼盒款-六件套难度二"],

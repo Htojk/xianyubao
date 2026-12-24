@@ -20,6 +20,31 @@ def comparison(snap, specs):
     return dimensions, [ids for ids in prices.values() if len(ids)>1]
 
 
+def embedded_colors(specs, equal_prices):
+    """A trailing serial may index options. Retain series, product and package."""
+    buckets = defaultdict(dict)
+    for i, raw in enumerate(specs):
+        spec = normalize(raw)
+        match = re.fullmatch(r"(.*?)[【\[(](" + COLOR + r")[】\])](.*)", spec)
+        if not match or PACK.search(spec):
+            continue
+        before, color, after = (s.strip() for s in match.groups())
+        serial = re.match(r"^([A-Za-z]{1,8}[-_]?\d+)[-_]\d+\s*(?=[\u4e00-\u9fff])", before)
+        if serial:
+            before = serial[1] + " " + before[serial.end():]
+        if after.isascii() and after.isalpha():
+            after = after.upper()
+        label = (before + " " + after).strip()
+        if 2 <= len(label) <= 64:
+            buckets[label][i] = color.removesuffix("色")
+    result = {}
+    for label, options in buckets.items():
+        if (len(options) >= 2 and len(set(options.values())) == len(options)
+                and any(options.keys() <= set(ids) for ids in equal_prices)):
+            result.update(dict.fromkeys(options, label))
+    return result
+
+
 def color_groups(specs, dimensions, equal_prices, title):
     buckets = defaultdict(dict)
     for i, spec in enumerate(specs):
@@ -43,7 +68,7 @@ def color_groups(specs, dimensions, equal_prices, title):
         known = bool(re.fullmatch(COLOR,option) or (len(option)<=3 and option.endswith("色")))
         buckets[base][i] = (known, bool(colors))
 
-    locked = {}
+    locked = embedded_colors(specs, equal_prices)
     for base, rows in buckets.items():
         if len(rows)<2:
             continue
