@@ -316,7 +316,7 @@ class Tasks(QWidget):
                 self.extra.show()
             self.heading.setToolTip(snap["title"])
             self.hint.setText((j.get("origin","")+"   ·   点击组名展开，按 Ctrl 多选规格调整分组。"
-                               if n==5 else "")+"双击修改采购条件，包邮填 0。")
+                               if n==5 else "")+"运费带「起」按起步价估算，双击可改实际金额。包邮填 0。")
             self.editing=(j["id"],j.get("rev"))
             if self.editing in self.drafts:
                 rows,shop=self.drafts[self.editing]
@@ -343,6 +343,8 @@ class Tasks(QWidget):
                 self.editor.setReadOnly(False)
                 self.hint.setText("保留原稿格式。重新生成可使用分区编辑。")
             notes=[j.get("writer","本地草稿"),j.get("material_note","")]
+            if any(m.get("estimated") for m in j["members"]):
+                notes.append("按起步运费估算")
             if any(m.get("pending") for m in j["members"]):
                 notes.append("部分规格待核价")
             self.info.setText(" · ".join(filter(None,notes)))
@@ -387,7 +389,7 @@ class Tasks(QWidget):
             if n==10:
                 if not confirm:
                     from PySide6.QtWidgets import QMessageBox
-                    if QMessageBox.question(self,"重新生成","确定覆盖当前文案？",QMessageBox.Yes | QMessageBox.No,
+                    if QMessageBox.question(self,"重新生成","确定覆盖当前文案？有起步运费的旧任务会尝试补算缺失报价。",QMessageBox.Yes | QMessageBox.No,
                                             QMessageBox.No)!=QMessageBox.Yes:
                         return
                 text=self.editor.toPlainText()

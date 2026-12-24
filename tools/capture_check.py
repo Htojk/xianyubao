@@ -92,6 +92,9 @@ def check(root, ctx):
     </script>""")
     dual=collect(b,url)
     assert dual["dimensions"]["白色 / 25g/支"][0]==["颜色","白色"]
+    assert dual["freight"]=="3.5起"
+    view.load(dict(snapshot=dual))
+    assert "运费 ¥3.5起" in view.meta.text()
     assert dual["layout"]=="双层联动"
     assert dual["specs"]==["白色 / 25g/支","柚木 / 25g/支","柚木 / 50g/支"]
     assert [v["price"] for v in dual["offers"].values()]==["4.5","5","8"]

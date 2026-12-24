@@ -4,7 +4,7 @@ from .quotes import money, sale_price
 def pricing(job, fmt=sale_price):
     if job.get("members"):
         return "\n".join(f"{row['spec']} 待核价" if row.get("sale") is None else
-                         f"{row['spec']} {fmt(row['sale'])}元" for row in job["members"])
+                         f"{row['spec']} {'预估' if row.get('estimated') else ''}{fmt(row['sale'])}元" for row in job["members"])
     return "\n".join(f"{job['variant']} {q}件 {fmt(job['prices'][q])}元"
                      for q in sorted(job["prices"],key=int))
 

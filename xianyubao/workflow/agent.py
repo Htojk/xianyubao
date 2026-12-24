@@ -11,7 +11,7 @@ from ..adapters.photos import prepare, draft_materials
 from ..domain.copy import review
 from ..adapters.publish import PUBLISH, form, approve, candidates
 from ..domain.classify import classify
-from ..domain.sale import split, draft
+from ..domain.sale import split, draft, recover_estimates
 from ..domain.item import confirm_item, item_id
 from ..adapters.publish import IMAGES
 
@@ -69,7 +69,7 @@ class Agent:
             if req.get("action")=="save_draft":
                 self.save(job,10,draft=review(job,req["text"]),writer="已手动保存")
             elif req.get("action")=="rewrite":
-                job=self.save(job,9)
+                job=self.save(recover_estimates(job),9)
             else:
                 return
         if DRAFT_ONLY and 11<=job["step"]<=14:

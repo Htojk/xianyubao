@@ -1,6 +1,7 @@
 import re
 from datetime import datetime, timezone
 
+from ..domain.freight import freight, estimate
 from .sku_layouts import read_layout
 
 
@@ -8,10 +9,24 @@ def snapshot(title, text, images):
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     specs = next((lines[i+1].split("、") for i,s in enumerate(lines[:-1])
                   if s=="规格" and "、" in lines[i+1]), [])
+    # Freight widgets sometimes render label, currency and amount on separate lines.
+    for i, line in enumerate(lines):
+        if re.fullmatch(r"(?:运费|快递费|邮费)\s*[:：]?\s*[¥￥]?",line):
+            for end in range(min(i+4,len(lines)-1),i,-1):
+                parts=lines[i:end+1]
+                if any(a[-1:].isdigit() and b[:1].isdigit() for a,b in zip(parts,parts[1:])):
+                    continue
+                value="".join(parts)
+                if freight([value]):
+                    lines[i:end+1]=[value]+[""]*(end-i)
+                    break
+        elif i+1<len(lines) and lines[i+1] in ("起","元起") and freight([line+"起"]):
+            lines[i]+=lines[i+1]
+            lines[i+1]=""
     lines = [s + lines[i+1] if s in ("¥","￥") and i+1<len(lines) else s
              for i,s in enumerate(lines)]
     return dict(specs=specs,title=title.split(" - ")[0], captured=datetime.now(timezone.utc).isoformat(),
-                evidence=[s[:160] for s in lines if len(s)<90 and re.search(r"运费|库存|起批|包邮|¥|￥|元|件起|颜色|规格|店铺", s)][:80],
+                evidence=[s[:160] for s in lines if len(s)<90 and re.search(r"运费|快递费|邮费|免邮|库存|起批|包邮|¥|￥|元|件起|颜色|规格|店铺", s)][:80],
                 photos=list(dict.fromkeys(images))[:40])
 
 
@@ -22,9 +37,8 @@ def details(page, snap, browser, url):
         return matches.pop() if len(matches)==1 else ""
     evidence=snap["evidence"]
     minimum=exact(r"(\d+)\s*(?:件|个|套|盒|包|双|只|组|瓶|支|袋|罐)起批",evidence)
-    shipping=exact(r"运费\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)元?",evidence)
-    if not shipping and "包邮" in evidence:
-        shipping="0"
+    charge=freight(evidence)
+    shipping="" if estimate(charge) else charge
     offers={}
     images={}
     for row in raw["rows"]:
@@ -55,7 +69,7 @@ def details(page, snap, browser, url):
         price=""
     dimensions = {r["spec"]:r.get("dimensions", [[r["axis"],r["spec"]]])
                   for r in raw["rows"] if r["spec"] in offers and (r.get("dimensions") or r["axis"])}
-    return dict(snap,dimensions=dimensions,layout=raw["layout"],specs=specs,offers=offers,shop=raw["shop"][:100],
+    return dict(snap,freight=charge,dimensions=dimensions,layout=raw["layout"],specs=specs,offers=offers,shop=raw["shop"][:100],
                 spec_images=images,display_price=price)
 
 

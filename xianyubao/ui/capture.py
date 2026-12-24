@@ -1,6 +1,7 @@
 """Read-only projection of the collected offer. Never fetch images from the UI."""
 import re
 from decimal import Decimal
+from ..domain.freight import displayed
 from .preview import IconPreview, show_photo, spec_paths
 
 from PySide6.QtCore import QSize, Qt
@@ -97,7 +98,9 @@ class CaptureView(QWidget):
         self.links = snap.get("spec_images", {})
         shop = job.get("shop") or snap.get("shop")
         minimum = next((s for s in snap.get("evidence", []) if re.fullmatch(r"\d+\s*.起批", s)), "")
-        self.meta.setText("   ·   ".join(filter(None, [shop, minimum, snap.get("layout"), f"{len(self.specs)} 个规格",
+        fee = displayed(snap)
+        freight = ("包邮" if fee=="0" else "运费 ¥"+fee) if fee else "运费待核实"
+        self.meta.setText("   ·   ".join(filter(None, [shop, minimum, freight, snap.get("layout"), f"{len(self.specs)} 个规格",
                             f"{len(self.links)} 条图片链接"])))
         self.paths = spec_paths(snap)
         self.preview.path = ""

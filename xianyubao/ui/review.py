@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QHBoxLayout, QInp
     QLabel, QLineEdit, QMessageBox, QPushButton, QStyledItemDelegate, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from ..domain.freight import displayed, estimate
 from .preview import IconPreview, spec_paths
 
 
@@ -54,7 +55,7 @@ class SplitReview(QWidget):
         tree.header().setStretchLastSection(False)
         tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         tree.header().setMinimumSectionSize(54)
-        for i, width in enumerate((108, 66, 56, 100, 70), 1):
+        for i, width in enumerate((108, 82, 56, 100, 70), 1):
             tree.setColumnWidth(i, width)
         tree.setStyleSheet("""
             QTreeWidget {background:white;border:1px solid #dfe5ee;border-radius:8px;
@@ -111,6 +112,11 @@ class SplitReview(QWidget):
             rows.extend(dict(self.snap.get("offers", {}).get(spec, {}), spec=spec, group="")
                         for spec in self.snap.get("specs", []) if spec not in included)
         self.rows = [dict(row) for row in rows] or [dict(spec="", group="")]
+        fee = displayed(self.snap)
+        if fee:
+            for row in self.rows:
+                if not row.get("shipping") and not row.get("edited_fee") and row.get("spec") in self.snap.get("specs",[]):
+                    row["shipping"]=fee
         self.original = [bool(r.get("spec")) for r in self.rows]
         self.rebuild()
 
@@ -177,7 +183,7 @@ class SplitReview(QWidget):
                     low, high = f"{low:.2f}", f"{high:.2f}"
                 text = str(low) if low == high else f"{low}–{high}"
             except InvalidOperation:
-                text = "待核实"
+                text = raw[0] if key=="shipping" and len(set(raw))==1 and estimate(raw[0]) else "待核实"
             parent.setText(col, text)
             parent.setToolTip(col, text)
 
@@ -205,6 +211,8 @@ class SplitReview(QWidget):
     def changed(self, item, col):
         if not item.parent():
             return
+        if col==2:
+            self.rows[item.idx]["edited_fee"]=True
         self.rows[item.idx][self.fields[col]] = item.text(col).strip()
         self.update_group(item.parent())
 
@@ -276,5 +284,5 @@ class SplitReview(QWidget):
                     child.setText(col, item.text(col))
 
     def values(self):
-        return [dict(group=r["group"], **{key:r.get(key, "").strip() for key in self.fields})
+        return [dict(group=r["group"], **({"edited_fee":True} if r.get("edited_fee") else {}), **{key:r.get(key, "").strip() for key in self.fields})
                 for r in self.rows]
