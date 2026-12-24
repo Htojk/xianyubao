@@ -1,6 +1,6 @@
 """N11–N13 side path from saved N10 drafts, with no edge to submission."""
 from langgraph.graph import StateGraph, START, END
-from ..adapters.seller import URL, fill, validate_files, check_page
+from ..adapters.seller import open_seller, fill, validate_files
 from ..adapters.photos import cached_job
 from ..domain.seller import DEFAULT_STOCK, plan
 
@@ -36,9 +36,7 @@ def prepare_forms(agent,request):
         if job["rev"]!=request["versions"][key]:
             raise ValueError("草稿已变化，请刷新")
         agent.progress(key,12)
-        page=b.open(URL)
-        page.wait_for_timeout(2600)
-        check_page(b,page)
+        page=open_seller(b)
         b.pages["seller:"+key]=page
         data=plans[key]
         record=dict(status="需核对",axis=data["axis"],stock=stock)

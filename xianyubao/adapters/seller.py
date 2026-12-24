@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
-from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeout
 from ..domain.cost import cents
 
 URL="https://seller.goofish.com/?site=COMMONPRO#/seller-item/publish"
@@ -18,6 +18,66 @@ def check_page(browser,page):
     if u.scheme!="https" or u.hostname!="seller.goofish.com" or u.fragment.split("?")[0]!="/seller-item/publish":
         raise ValueError("请在专用浏览器登录闲鱼卖家工作台并进入商品发布")
     browser.check(page,"goofish.com")
+
+
+def quick_entry(browser,page):
+    """Only accept the official remembered-account prompt, never a generic submit."""
+    u=urlsplit(page.url)
+    if (u.scheme!="https" or u.hostname!="seller.goofish.com"
+            or u.fragment.split("?")[0].rstrip("/") not in ("/login","/seller-item/publish")):
+        return None
+    matches=[]
+    for frame in page.frames:
+        src=urlsplit(frame.url)
+        if frame!=page.main_frame:
+            if (src.scheme!="https" or src.hostname!="passport.goofish.com"
+                    or src.path!="/mini_login.htm" or not frame.frame_element().is_visible()):
+                continue
+        button=frame.get_by_role("button",name="快速进入",exact=True).filter(visible=True)
+        if not button.count():
+            continue
+        if (button.count()!=1 or not button.is_enabled()
+                or not frame.get_by_text("其他账号登录",exact=True).first.is_visible()):
+            return None
+        browser.check(page,"goofish.com")
+        if frame!=page.main_frame:
+            browser.check(frame,"goofish.com")
+        matches.append(button)
+    return matches[0] if len(matches)==1 else None
+
+
+def open_seller(browser):
+    page=browser.open(URL)
+    page.wait_for_timeout(2600)
+    clicked=False
+    redirected=False
+    for _ in range(40):
+        page.wait_for_timeout(400)
+        try:
+            if page.locator(EDITOR).count():
+                check_page(browser,page)
+                return page
+            if not clicked and quick_entry(browser,page) is not None:
+                def enter():
+                    nonlocal clicked
+                    current=quick_entry(browser,page)
+                    if current is not None:
+                        clicked=True
+                        current.click(timeout=3500)
+                browser.action(enter)
+                continue
+            u=urlsplit(page.url)
+            if (not redirected and u.scheme=="https" and u.hostname=="seller.goofish.com"
+                    and u.fragment.split("?")[0] not in ("/login","/seller-item/publish")
+                    and page.get_by_text("商品发布",exact=True).first.is_visible()):
+                redirected=True
+                browser.action(lambda:page.goto(URL,wait_until="domcontentloaded",timeout=15000))
+        except PlaywrightError:
+            if page.is_closed():
+                break
+            # The login frame is detached during the redirect. Never click twice.
+            continue
+    raise ValueError("未进入商品发布页，请在专用窗口完成扫码或验证，进入商品发布后重试")
 
 
 def validate_files(data,root):

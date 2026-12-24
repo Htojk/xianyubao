@@ -44,9 +44,9 @@ def main():
                     browser.login()
                     message = "已打开 1688 官方登录入口，可能跳转至淘宝。登录后点击「打开商品」重新载入，再核对商品。"
                 elif req.get("action")=="seller_login":
-                    from ..adapters.seller import URL
-                    browser.open(URL)
-                    message="请在专用浏览器登录闲鱼卖家工作台，登录后回到发布确认。"
+                    from ..adapters.seller import open_seller
+                    open_seller(browser)
+                    message="已进入闲鱼商品发布页，请核对卖家账号。"
                 elif req.get("action")=="seller_description":
                     from ..adapters.seller import repair_description
                     job=agent.find(req["id"])

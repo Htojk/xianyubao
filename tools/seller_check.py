@@ -60,11 +60,53 @@ function more(){
 </script>"""
 
 
+def login_checks(browser):
+    from xianyubao.adapters.seller import quick_entry
+    passport="https://passport.goofish.com/mini_login.htm"
+    login='<button onclick="parent.postMessage(\'entered\',\'*\')">快速进入</button><div>其他账号登录</div>'
+    page=browser.ctx.new_page()
+    page.goto(URL)
+    page.evaluate("location.hash='/login'")
+    for content in ("手机扫码安全登录", login+login, login+"<div>滑动验证</div>"):
+        page.route(passport,lambda route:route.fulfill(body=content,content_type="text/html; charset=utf-8"))
+        page.set_content(f'<iframe src="{passport}"></iframe>')
+        if "滑动验证" in content:
+            try:
+                quick_entry(browser,page)
+            except ValueError:
+                assert browser.blocked
+                browser.blocked=False  # only the isolated test fixture
+            else:
+                raise AssertionError("challenge ignored")
+        else:
+            assert quick_entry(browser,page) is None
+        page.unroute(passport)
+    page.close()
+
+    def landing(route):
+        route.fulfill(body="""<script>
+            location.hash='/login'
+            window.entries=0
+            window.onmessage=event=>{
+                if(event.data==='entered'){
+                    window.entries++
+                    location.hash='/seller-item/publish'
+                    document.querySelector('iframe').remove()
+                    document.getElementById('form').hidden=false
+                }
+            }
+            </script><iframe src="https://passport.goofish.com/mini_login.htm"></iframe>
+            <div id="form" hidden>"""+HTML+"</div>",content_type="text/html; charset=utf-8")
+    browser.ctx.route(passport,lambda route:route.fulfill(body=login,content_type="text/html; charset=utf-8"))
+    browser.ctx.route("https://seller.goofish.com/**",landing)
+
+
 def check(root,pw):
     b=Browser(root,sleep=lambda _:None)
     chromium=pw.chromium.launch(executable_path=os.getenv("XIANYUBAO_CHROMIUM"))
     b.ctx=chromium.new_context(service_workers="block")
     b.ctx.route("**/*",lambda route:route.fulfill(body=HTML,content_type="text/html; charset=utf-8"))
+    login_checks(b)
     jobs=Jobs(root)
     agent=Agent(jobs,b,None)
     gallery=root/"gallery"
@@ -118,6 +160,7 @@ def check(root,pw):
     for k in req["versions"]:
         p=b.pages["seller:"+k]
         assert p.url==URL and not p.evaluate("!!window.published")
+        assert p.evaluate("window.entries")==1
     bare=b.pages["seller:p-2"]
     assert bare.locator("#spec").is_hidden() and not bare.locator("tr").count()
     assert bare.locator("#single input").first.input_value()=="12.9"
