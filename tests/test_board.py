@@ -42,5 +42,5 @@ class BoardTests(TestCase):
         for btn in self.w.accounts.actions:
             btn.click()
             self.w.tasks.notice.emit("已打开")
-        self.assertEqual(sent,[{"action":"login1688"},{"action":"loginGoofish"}])
+        self.assertEqual(sent,[{"action":"login1688"},{"action":"loginGoofish"},{"action":"seller_login"}])
         self.w.accounts.close()

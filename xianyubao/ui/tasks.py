@@ -89,6 +89,8 @@ class Tasks(QWidget):
         self.render()
 
     def status(self,j):
+        if j.get("step")==10 and j.get("seller"):
+            return j["seller"]["status"]+" · 未发布"
         if j.get("error"):
             return "需处理 · "+STEPS.get(j["step"],"")
         return STEPS.get(j["step"],"已绑定" if j["step"]==19 else "已拆分")
@@ -286,7 +288,7 @@ class Tasks(QWidget):
 
         if n in (11,12,13,14,15):
             self.heading.setText("发布已暂停")
-            self.hint.setText("当前版本仅准备本地素材和文案，不会填写或提交闲鱼表单。")
+            self.hint.setText("历史发布流程已暂停。请先转为本地草稿，再使用发布确认。")
             self.editor.setPlainText(j.get("draft",""))
             self.editor.setReadOnly(True)
             self.extra.hide()
@@ -425,6 +427,7 @@ class Tasks(QWidget):
     def idle(self):
         self.busy=False
         self.activity.hide()
+        self.progress.seller.setEnabled(True)
         self.progress.pages.widget(0).setEnabled(True)
         self.setEnabled(True)
         self.progress.remove.setEnabled(not any(14<=j["step"]<=18 for j in self.progress.rows))
@@ -439,6 +442,7 @@ class Tasks(QWidget):
             result = json.loads(bytes(self.proc.readLine()))
             if "progress" in result:
                 self.setEnabled(True)
+                self.progress.seller.setEnabled(False)
                 self.progress.pages.widget(0).setEnabled(False)
                 active=next(j for j in result["jobs"] if j["id"]==result["key"])
                 selected=self.current().get("id")
@@ -458,7 +462,7 @@ class Tasks(QWidget):
                 self.model_notice.emit(result["message"])
                 continue
             self.unlock(result["message"])
-            if result["message"]:
+            if result["message"] and self.request!="seller_fill":
                 continue
             key = self.current().get("id")
             if self.follow:
@@ -474,4 +478,8 @@ class Tasks(QWidget):
             self.search.clear()
             self.archived=result.get("archived",[])
             self.rebuild(result["jobs"],key)
+            if self.request in ("seller_fill","seller_reset") and self.current().get("step")==10:
+                self.progress.inspect(4)
+                if result["message"]:
+                    self.progress.seller.note.setText(result["message"])
             self.loaded.emit(self.jobs)

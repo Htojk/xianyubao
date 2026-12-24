@@ -66,6 +66,15 @@ class Agent:
         if req and req.get("rev")!=job["rev"]:
             raise ValueError("任务已经变化，请刷新")
         if DRAFT_ONLY and job["step"]==10:
+            if req.get("action")=="seller_reset":
+                page=self.browser.pages.get("seller:"+key)
+                if page and not page.is_closed():
+                    page.bring_to_front()
+                    raise ValueError("请核对并关闭原表单，再解除填写记录")
+                self.save(job,10,seller=None)
+                return
+            if job.get("seller") and req.get("action") in ("save_draft","rewrite"):
+                raise ValueError("已有工作台表单，请先在发布确认中解除填写记录")
             if req.get("action")=="save_draft":
                 self.save(job,10,draft=review(job,req["text"]),writer="已手动保存")
             elif req.get("action")=="rewrite":

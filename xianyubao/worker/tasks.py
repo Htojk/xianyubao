@@ -43,6 +43,13 @@ def main():
                 elif req.get("action") == "login1688":
                     browser.login()
                     message = "已打开 1688 官方登录入口，可能跳转至淘宝。登录后点击「打开商品」重新载入，再核对商品。"
+                elif req.get("action")=="seller_login":
+                    from ..adapters.seller import URL
+                    browser.open(URL)
+                    message="请在专用浏览器登录闲鱼卖家工作台，登录后回到发布确认。"
+                elif req.get("action")=="seller_fill":
+                    from ..workflow.seller import prepare_forms
+                    prepare_forms(agent,req)
                 elif req.get("action") == "loginGoofish":
                     browser.login_goofish()
                     message = "已打开闲鱼，请在专用窗口完成登录。若已登录，请核对当前账号。"

@@ -1,0 +1,146 @@
+"""Professional seller workbench. No publish or submit operation here."""
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from ..domain.cost import cents
+
+URL="https://seller.goofish.com/?site=COMMONPRO#/seller-item/publish"
+EDITOR='[contenteditable="true"][class*="editor"]:visible'
+UPLOAD='input[type=file][accept*="image"]'
+PROP="#itemProperties_0_propertyName"
+VALUES='input[id^="itemProperties_0_propertyValues_"][id$="_propertyValue"]'
+TABLE='tr.ant-table-row:visible'
+
+
+def check_page(browser,page):
+    u=urlsplit(page.url)
+    if u.scheme!="https" or u.hostname!="seller.goofish.com" or u.fragment.split("?")[0]!="/seller-item/publish":
+        raise ValueError("请在专用浏览器登录闲鱼卖家工作台并进入商品发布")
+    browser.check(page,"goofish.com")
+
+
+def validate_files(data,root):
+    for value in set(data["photos"]+[r["image"] for r in data["rows"]]):
+        p=Path(value).resolve()
+        if (p.parent not in (root.resolve()/"gallery",root.resolve()/"thumbs")
+                or not re.fullmatch("[a-f0-9]{64}\\.png",p.name) or not p.is_file()):
+            raise ValueError("规格图片未缓存或路径不属于本地素材，请重新采集")
+
+
+def wait_images(scope,count):
+    # The upload control can disappear when the gallery reaches its limit.
+    scope.locator('img:visible,[style*="background-image"]:visible').nth(count-1).wait_for(timeout=25000)
+    for _ in range(40):
+        loaded=scope.locator('img:visible').evaluate_all(
+            "els=>els.filter(e=>e.complete && e.naturalWidth>=40 && e.naturalHeight>=40).length")
+        if not loaded:
+            loaded=scope.locator('[style*="background-image"]:visible').evaluate_all(
+                """els=>els.filter(e=>getComputedStyle(e).backgroundImage.startsWith('url(')).length""")
+        if loaded==count and not scope.locator('.ant-upload-list-item-uploading:visible,[class*="uploading"]:visible').count():
+            return
+        scope.page.wait_for_timeout(400)
+    raise ValueError("图片预览数与素材不符，请检查上传结果")
+
+
+def fill(browser,page,data):
+    page.set_default_timeout(6500)
+    def action(fn):
+        def guarded():
+            check_page(browser,page)
+            return fn()
+        return browser.action(guarded)
+    editor=page.locator(EDITOR)
+    try:
+        editor.wait_for(timeout=12000)
+    except PlaywrightTimeout:
+        raise ValueError("请在专用浏览器登录闲鱼专业工作台后重试") from None
+    check_page(browser,page)
+    gallery=page.locator('.ant-form-item').filter(has=page.locator(UPLOAD)).filter(has_text="宝贝图片")
+    if gallery.count()!=1:
+        gallery=page.locator(UPLOAD).first.locator("xpath=ancestor::*[contains(@class,'ant-form-item-control-input-content')][1]")
+    if (gallery.count()!=1 or gallery.locator(UPLOAD).count()!=1 or gallery.locator('img:visible').count()
+            or editor.inner_text().strip() or page.locator(PROP+":visible").count()
+            or any(e.input_value() for e in page.locator('input[placeholder="0.00"]:visible').all())):
+        raise ValueError("工作台不是空白表单或无法确认图片区域，已停止填写")
+    action(lambda:editor.fill(data["body"]))
+    file=gallery.locator(UPLOAD)
+    if file.evaluate("e=>e.multiple"):
+        action(lambda:file.set_input_files(data["photos"]))
+    else:
+        for i,path in enumerate(data["photos"]):
+            action(lambda:file.set_input_files(path))
+            wait_images(gallery,i+1)
+    wait_images(gallery,len(data["photos"]))
+    rows=data["rows"]
+    if len(rows)>1:
+        action(page.locator("button").filter(has_text="添加规格类型").click)
+        axis=data["axis"]
+        selector=page.locator(PROP)
+        action(selector.click)
+        if selector.is_editable():
+            action(lambda:selector.fill(axis))
+        option=page.locator(".ant-select-item-option:visible").filter(has_text=re.compile("^"+re.escape(axis)+"$"))
+        # Ant Design may render only the visible slice of its option list.
+        if not selector.is_editable():
+            for _ in range(24):
+                if option.count():
+                    break
+                action(lambda:selector.press("ArrowDown"))
+        try:
+            option.wait_for(timeout=3000)
+            action(option.click)
+        except PlaywrightTimeout:
+            raise ValueError(f"工作台未找到规格类型「{axis}」，请核对可用选项") from None
+        switch=page.locator("#itemProperties_0_supportImage")
+        switch.wait_for()
+        if switch.get_attribute("aria-checked")!="true":
+            action(switch.click)
+        if switch.get_attribute("aria-checked")!="true":
+            raise ValueError("请开启规格图片")
+        for i,row in enumerate(rows):
+            field=page.locator(VALUES).nth(i)
+            field.wait_for()
+            if field.input_value() or axis not in (field.get_attribute("placeholder") or ""):
+                raise ValueError("规格类型或已有规格值不符，请核对工作台")
+            action(lambda:field.fill(row["label"]))
+            action(field.blur)
+            box=field.locator("..")
+            upload=box.locator(UPLOAD)
+            upload.wait_for(state="attached")
+            if field.input_value()!=row["label"]:
+                raise ValueError("规格名称过长或被平台修改，请检查")
+            action(lambda:upload.set_input_files(row["image"]))
+            wait_images(box,1)
+    def inputs(row):
+        if len(rows)==1:
+            return page.locator('input[placeholder="0.00"]:visible').first,page.locator('input[placeholder="1"]:visible')
+        line=page.locator(TABLE).filter(has=page.locator("td:first-child").filter(
+            has_text=re.compile(r"^\s*"+re.escape(row["label"])+r"\s*$")))
+        return line.locator('input[placeholder="0.00"]'),line.locator('input[placeholder="0"]')
+    for row in rows:
+        price,stock=inputs(row)
+        action(lambda:price.fill(row["price"]))
+        action(lambda:stock.fill(row["stock"]))
+        stock.blur()
+    page.wait_for_timeout(900)
+    check_page(browser,page)
+    def readable(text):
+        return re.sub(r"\n{2,}", "\n\n", text.replace("\xa0"," ").replace("\r","").strip())
+    if readable(editor.inner_text())!=readable(data["body"]):
+        raise ValueError("描述回读不一致，请检查换行及正文")
+    wait_images(gallery,len(data["photos"]))
+    if len(rows)>1 and page.locator(TABLE).count()!=len(rows):
+        raise ValueError("工作台价格行数量不符")
+    for i,row in enumerate(rows):
+        price,stock=inputs(row)
+        if cents(price.input_value())!=cents(row["price"]) or stock.input_value()!=row["stock"]:
+            raise ValueError(f"{row['label']} 的价格或库存回读不一致")
+        if len(rows)>1:
+            field=page.locator(VALUES).nth(i)
+            if field.input_value()!=row["label"]:
+                raise ValueError("规格顺序或名称发生变化")
+            wait_images(field.locator(".."),1)
+    if page.locator('.ant-form-item-explain-error:visible,.ant-message-error:visible,[aria-invalid=true]:visible,:invalid:visible').count():
+        raise ValueError("请检查工作台校验提示和必填项")
+    return len(rows)

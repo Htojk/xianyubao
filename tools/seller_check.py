@@ -1,0 +1,126 @@
+"""Offline seller contract. All browser requests are intercepted."""
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from PIL import Image
+from playwright.sync_api import sync_playwright
+from PySide6.QtWidgets import QApplication
+
+from xianyubao.adapters.browser import Browser
+from xianyubao.adapters.jobs import Jobs
+from xianyubao.adapters.seller import URL
+from xianyubao.ui.shell import Desktop
+from xianyubao.workflow.agent import Agent
+from xianyubao.workflow.seller import prepare_forms
+
+HTML="""<style>[contenteditable]{white-space:pre-wrap}img{height:50px;width:50px}</style>
+<div class="ant-form-item">宝贝图片<input accept="image/png" type="file" multiple onchange="photos(this)"></div>
+<div contenteditable="true" class="editor"></div>
+<button id="add" onclick="spec.hidden=false">添加规格类型</button>
+<div hidden id="spec">
+<input id="itemProperties_0_propertyName" type="search">
+<div class="ant-select-item-option" onclick="more()">颜色</div>
+<button id="itemProperties_0_supportImage" aria-checked="true"></button>
+<div id="values"></div></div>
+<div id="single"><input placeholder="0.00"><input placeholder="1"></div>
+<table><tbody id="priceRows"></tbody></table>
+<button onclick="window.published=true">发布</button>
+<script>
+function photos(el) {
+ for(const file of el.files){
+  const img=document.createElement('img')
+  img.src=URL.createObjectURL(file)
+  el.parentNode.appendChild(img)
+ }
+}
+function more(){
+ const box=document.createElement('div')
+ const field=document.createElement('input')
+ field.id='itemProperties_0_propertyValues_'+values.children.length+'_propertyValue'
+ field.placeholder='请输入具体的颜色'
+ box.append(field)
+ values.append(box)
+ field.onchange=()=>{
+  const img=document.createElement('input')
+  img.type='file';img.accept='image/png';img.onchange=()=>photos(img);box.append(img)
+  priceRows.insertAdjacentHTML('afterbegin','<tr class="ant-table-row"><td>'+field.value+
+      '</td><td><input placeholder="0.00"></td><td><input placeholder="0"></td></tr>')
+  more()
+ }
+}
+</script>"""
+
+
+def check(root,pw):
+    b=Browser(root,sleep=lambda _:None)
+    chromium=pw.chromium.launch(executable_path=os.getenv("XIANYUBAO_CHROMIUM"))
+    b.ctx=chromium.new_context(service_workers="block")
+    b.ctx.route("**/*",lambda route:route.fulfill(body=HTML,content_type="text/html; charset=utf-8"))
+    jobs=Jobs(root)
+    agent=Agent(jobs,b,None)
+    gallery=root/"gallery"
+    gallery.mkdir()
+    source="https://detail.1688.com/offer/123.html"
+    names=["黄色","绿色","红色"]
+    snap=dict(title="样品",specs=names,offers={name:dict(stock="12",price="5") for name in names})
+    parent=dict(id="p",url=source,step=0,source="123",snapshot=snap,title="样品",auto=True)
+    jobs.add(parent)
+    for i,subset in enumerate([names[:2],names[2:]]):
+        rows=[]
+        assets=[]
+        for name in subset:
+            ix=names.index(name)
+            file=gallery/(str(ix)*64+".png")
+            Image.new("RGB",(100,100),["yellow","green","red"][ix]).save(file)
+            assets.append(dict(spec=name,path=str(file)))
+            rows.append(dict(spec=name,stock="12",sale=1290+ix*100))
+        from xianyubao.domain.copy import pricing
+        child=dict(parent,id=f"p-{i}",step=10,parent="p",members=rows,materials=assets)
+        child["draft"]="样品\n需求\n用途\n\n卖点\n\n"+pricing(child)+"\n\n留言"
+        jobs.add(child)
+    jobs.db.commit()
+    app=QApplication.instance() or QApplication([])
+    win=Desktop(load=False)
+    win.tasks.rebuild(jobs.all(),"p-0")
+    win.show_page(1)
+    win.tasks.progress.buttons[4].click()
+    panel=win.tasks.progress.seller
+    assert panel.table.rowCount()==2 and panel.axis.currentText()=="颜色"
+    requests=[]
+    win.tasks.send=requests.append
+    from PySide6.QtWidgets import QMessageBox
+    with patch.object(QMessageBox,"question",return_value=QMessageBox.Yes):
+        panel.all.click()
+    req,=requests
+    assert len(req["versions"])==2
+    with patch("xianyubao.workflow.seller.collect",return_value=snap):
+        try:
+            prepare_forms(agent,req)
+        except Exception:
+            print(repr(b.pages[URL].locator("[contenteditable]").inner_text()),flush=True)
+            raise
+    assert all(agent.find(k)["seller"]["status"]=="已填写" for k in req["versions"])
+    for k in req["versions"]:
+        p=b.pages["seller:"+k]
+        assert p.url==URL and not p.evaluate("!!window.published")
+    p=b.pages["seller:p-0"]
+    assert p.locator("tr").first.locator("input").first.input_value()=="13.9"
+    assert p.locator('#values input[type=file]').evaluate_all(
+        'els=>els.map(e=>e.files[0].name[0])')==["0","1"]
+    try:
+        prepare_forms(agent,req)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("stale fill accepted")
+    win.close()
+    jobs.db.close()
+    chromium.close()
+    print("OK: two forms, reverse order, SKU photos, single, duplicate protection, zero submits")
+
+
+if __name__=="__main__":
+    with TemporaryDirectory(ignore_cleanup_errors=True) as d,sync_playwright() as pw:
+        check(Path(d),pw)

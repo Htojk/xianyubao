@@ -65,7 +65,8 @@ class Accounts(QDialog):
         self.actions = []
         for text, purpose, action, color in [
             ("1688","采购价、规格和货源采集","login1688","#ff6619"),
-            ("闲鱼","发布商品和核对在售记录","loginGoofish","#ffda35"),
+            ("闲鱼","核对在售记录","loginGoofish","#ffda35"),
+            ("卖家端","闲鱼专业工作台商品填写","seller_login","#ffda35"),
         ]:
             box = named(QFrame(),"card")
             row = QHBoxLayout(box)

@@ -107,6 +107,9 @@ class Progress(QWidget):
         from .materials import Materials
         self.materials=Materials()
         self.pages.addWidget(self.materials)
+        from .seller import SellerReview
+        self.seller=SellerReview(task)
+        self.pages.addWidget(self.seller)
         layout.addWidget(self.pages,1)
 
     def show_family(self,rows,key=None):
@@ -133,8 +136,11 @@ class Progress(QWidget):
 
     def choose(self):
         if self.rows:
+            on_seller=self.pages.currentWidget()==self.seller
             self.active[family_id(self.rows[0])]=self.products.currentData()
             self.task.render()
+            if on_seller and self.buttons[4].isEnabled():
+                self.inspect(4)
 
     def update_view(self,j):
         rows=self.rows
@@ -149,7 +155,8 @@ class Progress(QWidget):
         self.remove.setEnabled(not self.task.busy and not any(14<=r["step"]<=18 for r in rows))
         self.remove.setToolTip("发布结果尚未核实，请先核实后移除" if not self.remove.isEnabled() else "移除这条链接的整个任务")
         for i,b in enumerate(self.buttons):
-            b.setEnabled(bool(j) and i<=phase(n))
+            can_fill=i==4 and n==10 and j.get("auto") and j.get("parent") and j.get("members")
+            b.setEnabled(bool(j) and (i<=phase(n) or bool(can_fill)))
             b.setText(("✓ " if i<phase(n) or n==19 else "")+PHASES[i])
         self.inspect(phase(n))
 
@@ -158,6 +165,10 @@ class Progress(QWidget):
         for i,b in enumerate(self.buttons):
             b.setChecked(i==index)
         history=index!=phase(j.get("step",2))
+        if index==4 and j.get("step")==10 and j.get("members"):
+            self.seller.load(j,self.rows)
+            self.pages.setCurrentWidget(self.seller)
+            return
         if index==0 and j.get("snapshot") and history:
             self.capture.load(j)
             self.pages.setCurrentWidget(self.capture)

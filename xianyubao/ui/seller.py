@@ -1,0 +1,130 @@
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (QComboBox,QHeaderView,QHBoxLayout,QLabel,QMessageBox,
+    QPushButton,QSpinBox,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget)
+from .preview import IconPreview
+from ..domain.seller import options,plan
+from ..domain.quotes import sale_price
+
+
+class SellerReview(QWidget):
+    def __init__(self,task):
+        super().__init__()
+        self.task=task
+        self.axes={}
+        layout=QVBoxLayout(self)
+        layout.setContentsMargins(0,4,0,0)
+        self.title=QLabel()
+        self.title.setObjectName("subhead")
+        self.title.setTextFormat(Qt.PlainText)
+        self.title.setWordWrap(True)
+        layout.addWidget(self.title)
+        line=QHBoxLayout()
+        self.axis=QComboBox()
+        self.axis.setEditable(True)
+        self.axis.addItems(["颜色","款式","尺码","容量","大小","份数","总量","高度"])
+        self.axis.currentTextChanged.connect(self.axis_changed)
+        self.stock=QSpinBox()
+        self.stock.setRange(1,9999)
+        self.stock.setValue(1)
+        login=QPushButton("登录卖家工作台")
+        login.clicked.connect(lambda:self.task.send(dict(action="seller_login")))
+        for widget in (QLabel("规格类型"),self.axis,QLabel("每款库存"),self.stock):
+            line.addWidget(widget)
+        line.addStretch()
+        line.addWidget(login)
+        layout.addLayout(line)
+        self.table=t=QTableWidget(0,4)
+        t.setHorizontalHeaderLabels(["商家图 / 规格值","1688 原规格","售价 ¥","货源库存"])
+        t.horizontalHeader().setSectionResizeMode(1,QHeaderView.Stretch)
+        t.setColumnWidth(0,185)
+        t.setColumnWidth(2,85)
+        t.setIconSize(QSize(48,48))
+        t.verticalHeader().setDefaultSectionSize(56)
+        t.setEditTriggers(QTableWidget.NoEditTriggers)
+        t.setSelectionBehavior(QTableWidget.SelectRows)
+        self.icons=IconPreview(t)
+        layout.addWidget(t,1)
+        self.note=QLabel()
+        self.note.setWordWrap(True)
+        self.note.setTextFormat(Qt.PlainText)
+        layout.addWidget(self.note)
+        actions=QHBoxLayout()
+        self.reset=QPushButton("解除填写记录")
+        self.reset.clicked.connect(self.release)
+        self.one=QPushButton("填写当前商品")
+        self.one.clicked.connect(lambda:self.start(False))
+        self.all=QPushButton("填写全部待填商品")
+        self.all.setObjectName("primary")
+        self.all.clicked.connect(lambda:self.start(True))
+        for button in (self.reset,self.one,self.all):
+            actions.addWidget(button)
+        layout.addLayout(actions)
+
+    def axis_changed(self,value):
+        self.axes[self.job["id"]]=value.strip()
+
+    def load(self,job,rows):
+        self.job=job
+        self.family=[r for r in rows if r.get("parent")]
+        self.pending=[r for r in self.family if not r.get("seller")]
+        rec=job.get("seller") or {}
+        axis,labels=options(job)
+        self.axis.blockSignals(True)
+        self.axis.setCurrentText(rec.get("axis") or self.axes.get(job["id"],axis))
+        self.axis.blockSignals(False)
+        self.axis.setEnabled(not rec and len(labels)>1)
+        self.title.setText(f"计划 {len(self.family)} 条商品链接   ·   {rec.get('status','待填写')}   ·   "+job["draft"].splitlines()[0][:55])
+        self.table.setRowCount(len(labels))
+        paths={a["spec"]:a.get("path") for a in job.get("materials",[]) if a.get("spec")}
+        for i,(label,row) in enumerate(zip(labels,job["members"])):
+            path=paths.get(row["spec"])
+            price=sale_price(row["sale"]) if row.get("sale") else "待核价"
+            for col,value in enumerate((label if path else "缺图 · "+label,row["spec"],price,row.get("stock",""))):
+                cell=QTableWidgetItem(str(value))
+                cell.setToolTip(str(value))
+                if col==0 and path:
+                    cell.setIcon(QIcon(path))
+                    cell.setData(Qt.UserRole,path)
+                self.table.setItem(i,col,cell)
+        self.reset.setVisible(bool(rec))
+        self.one.setEnabled(not rec)
+        self.all.setVisible(len(self.family)>1)
+        self.one.setObjectName("primary" if len(self.family)==1 else "secondary")
+        self.all.setEnabled(bool(self.pending))
+        self.all.setText(f"填写全部待填商品（{len(self.pending)}）")
+        self.note.setText((f"本次每款库存 {rec['stock']}。请核对工作台表单、类目、发货设置和所在地。" if rec else
+            "每组打开独立表单。填写前复核货源，逐款上传图片。请在工作台核对类目、运费和所在地。")+" 不会自动发布。")
+
+    def release(self):
+        if QMessageBox.question(self,"解除记录","确认该商品未发布且已关闭旧表单？解除记录不会删除平台商品。",
+                QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
+            self.task.send(dict(action="seller_reset",id=self.job["id"],rev=self.job["rev"]))
+
+    def start(self,batch):
+        jobs=self.pending if batch else [self.job]
+        versions={}
+        for j in jobs:
+            key=(j["id"],j["rev"])
+            edits=self.task.copy_edits.get(key)
+            if key==self.task.copy_key:
+                edits=(self.task.editor.toPlainText() if self.task.copy_review.isHidden()
+                       else self.task.copy_review.values())
+            if isinstance(edits,tuple):
+                blocks=j["draft"].strip().split("\n\n")
+                changed=len(blocks)!=4 or edits!=(blocks[0],blocks[1],blocks[3])
+            else:
+                changed=edits is not None and edits!=j.get("draft")
+            if changed:
+                self.note.setText("请先保存修改过的文案 · "+j["title"])
+                return
+            try:
+                plan(j,self.axes.get(j["id"],""),self.stock.value())
+            except ValueError as exc:
+                self.note.setText(j.get("title","")+" · "+str(exc))
+                return
+            versions[j["id"]]=j["rev"]
+        if QMessageBox.question(self,"确认填写闲鱼工作台",
+                f"将向当前登录的卖家工作台上传 {len(jobs)} 组已保存的文案和图片，每款库存 {self.stock.value()} 件。请确认账号和图片使用权。仅填写，不点击发布。",
+                QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
+            self.task.send(dict(action="seller_fill",versions=versions,axes=self.axes,stock=self.stock.value()))

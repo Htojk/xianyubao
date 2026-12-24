@@ -7,6 +7,7 @@
 | 登录、编译 EXE、安装包路径和交接 | [人工认证](development.md#登录与人工认证) · [Windows 打包](development.md#windows-打包) · [提交与交接](development.md#提交与交接) |
 | 1688 商品采集、新页面布局 | [布局适配与回归](architecture.md#092-商品采集布局适配) |
 | 新品类分组、模型提示词、拆分确认 | [规格拆分策略](grouping.md) |
+| 发布确认、分组填表和规格图 | [卖家工作台填写](architecture.md#0100-卖家工作台填写) |
 | 商品文案提示词、分组卖点和复核 | [文案生成与编辑](architecture.md#095-短文案与售价) |
 | 修改模块、依赖或流程 | [架构地图](architecture.md) |
 | 确认当前进度与验收 | [节点计划](LangGraph-plan.md) 的阶段 0、完成条件及当前行 |
