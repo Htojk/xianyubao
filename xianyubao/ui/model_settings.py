@@ -13,7 +13,7 @@ class ModelSettings(QWidget):
         self.key=QLineEdit()
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
         self.clear=QCheckBox("删除已保存的密钥")
-        self.status=QLabel("启用后将向指定接口发送商品名和规格。使用 OpenAI 兼容接口。")
+        self.status=QLabel("启用后将向指定接口发送商品名、规格维度和同价行编号，不含采购金额。")
         self.status.setWordWrap(True)
         layout=QFormLayout(self)
         layout.setVerticalSpacing(15)

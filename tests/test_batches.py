@@ -29,4 +29,4 @@ class Batches(TestCase):
         output=groups(classify(snap,model)["proposal"],specs)
         self.assertEqual([len(v) for v in output.values()],[8,8,1,2])
         self.assertEqual(len(output["竹盒六件套"]),2)
-        self.assertEqual(set(model.ask.call_args.args[1]),{"title","specs"})
+        self.assertEqual(set(model.ask.call_args.args[1]),{"title","specs","equal_price_ids"})

@@ -53,7 +53,9 @@ def details(page, snap, browser, url):
     price=re.sub(r"\s+", "", raw["price"]).removeprefix("价格")
     if not re.fullmatch(r"[¥￥]?\d+(?:\.\d{1,2})?(?:[~～-][¥￥]?\d+(?:\.\d{1,2})?)?起?",price):
         price=""
-    return dict(snap,layout=raw["layout"],specs=specs,offers=offers,shop=raw["shop"][:100],
+    dimensions = {r["spec"]:r.get("dimensions", [[r["axis"],r["spec"]]])
+                  for r in raw["rows"] if r["spec"] in offers and (r.get("dimensions") or r["axis"])}
+    return dict(snap,dimensions=dimensions,layout=raw["layout"],specs=specs,offers=offers,shop=raw["shop"][:100],
                 spec_images=images,display_price=price)
 
 

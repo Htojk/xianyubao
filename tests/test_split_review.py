@@ -25,9 +25,11 @@ class Cluster(TestCase):
             "鲁班锁9件套+1个魔方": ["鲁班锁9件套+1个魔方"],
         }
         specs = sum(cases.values(), [])
-        model = Mock()
+        model = Mock(cfg={"model":"fixture"})
+        model.ask.return_value = dict(name="益智锁",mode="category",
+                                      items=[dict(id=i,group="全部") for i in range(len(specs))])
         result = classify(dict(title="益智锁", specs=specs), model)
-        model.ask.assert_not_called()
+        model.ask.assert_called_once()
         self.assertEqual({name:[r["spec"] for r in rows] for name, rows in
                           groups(result["proposal"], specs).items()}, cases)
 

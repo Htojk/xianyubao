@@ -66,12 +66,12 @@ def check(root, ctx):
     page = b.pages[url]
     page.set_content("""<title>木器修补膏</title><div>1瓶起批</div><div>运费¥3.5起</div>
     <div class="module-od-sku-selection">
-      <div class="transverse-filter">
+      <div class="feature-item"><div class="feature-item-label">颜色</div><div class="transverse-filter">
         <button class="sku-filter-button active"><img src="https://img.example.org/white.png">
           <span class="label-name">白色</span></button>
         <button class="sku-filter-button"><img src="https://img.example.org/teak.png">
           <span class="label-name">柚木</span></button>
-      </div>
+      </div></div>
       <div class="expand-view-item"><span class="item-label">25g/支</span>
         <span class="item-price-stock">¥4.5</span><span class="item-price-stock">库存10000瓶</span></div>
     </div>
@@ -91,6 +91,7 @@ def check(root, ctx):
     }
     </script>""")
     dual=collect(b,url)
+    assert dual["dimensions"]["白色 / 25g/支"][0]==["颜色","白色"]
     assert dual["layout"]=="双层联动"
     assert dual["specs"]==["白色 / 25g/支","柚木 / 25g/支","柚木 / 50g/支"]
     assert [v["price"] for v in dual["offers"].values()]==["4.5","5","8"]

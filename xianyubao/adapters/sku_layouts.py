@@ -19,14 +19,15 @@ def visible_rows(page):
             }
             return '';
         }
-        return {filters:find(".module-od-sku-selection .transverse-filter .sku-filter-button").map(e=>({name:pick(e,".label-name"),image:image(e),active:e.classList.contains("active")})),
+        const axis = e => pick(e.closest('.feature-item') || e,'.feature-item-label').slice(0,24);
+        return {filters:find(".module-od-sku-selection .transverse-filter .sku-filter-button").map(e=>({axis:axis(e),name:pick(e,".label-name"),image:image(e),active:e.classList.contains("active")})),
             native:rows.length>0,shop:pick(document,'[class*="company-name"],[class*="companyName"],[class*="shop-name"],[class*="shopName"]'),
             price:pick(document,'.module-od-main-price .price-comp') || pick(document,'.module-od-main-price .price-info'),
             rows:(rows.length ? rows : find(fallback)).map(e=>{
                 const cells = [...e.querySelectorAll('.item-price-stock')].filter(visible);
                 const values = cells.map(c=>c.innerText.trim());
                 return {
-                    sku:e.dataset.skuId||'', image:image(e),
+                    axis:axis(e),sku:e.dataset.skuId||'', image:image(e),
                     spec:pick(e,'.item-label') || pick(e,'[class*="name" i],td:first-child'),
                     price:cells.length ? values.find(v=>/^[¥￥]/.test(v))||'' : pick(e,'[class*="price" i]'),
                     stock:cells.length ? values.find(v=>/^库存/.test(v))||'' : pick(e,'[class*="stock" i],[class*="inventory" i]')
@@ -47,7 +48,7 @@ def filtered_rows(raw, page, browser, url):
     if not raw["rows"]:
         # A button-only page exposes names and images, not per-option quotes.
         return dict(raw, layout="规格按钮", native=True, rows=[
-            dict(spec=o["name"], image=o["image"], sku="", price="", stock="")
+            dict(spec=o["name"], axis=o["axis"], image=o["image"], sku="", price="", stock="")
             for o in options])
     combined = []
     for i, name in enumerate(names):
@@ -78,6 +79,7 @@ def filtered_rows(raw, page, browser, url):
             if not row["spec"]:
                 raise ValueError("包装规格未加载完成")
             combined.append(dict(row, spec=name+" / "+row["spec"],
+                                 dimensions=[[active[0]["axis"],name],[row["axis"],row["spec"]]],
                                  image=(active[0]["image"] if len(current["rows"])==1 else "") or row["image"] or active[0]["image"]))
     if len({row["spec"] for row in combined}) != len(combined):
         raise ValueError("组合规格重名，请核对页面")
