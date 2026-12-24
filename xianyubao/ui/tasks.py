@@ -173,7 +173,7 @@ class Tasks(QWidget):
         n = j.get("step")
         self.recapture.setVisible(bool(n==5 and j.get("auto")))
         if self.editing:
-            self.drafts[self.editing]=(self.split_review.values(),self.split_review.shop.text())
+            self.drafts[self.editing]=(self.split_review.values(),self.split_review.shop.text(),self.split_review.empty.copy())
             self.editing=None
         self.info.clear()
         self.heading.setToolTip("")
@@ -317,12 +317,12 @@ class Tasks(QWidget):
                 self.extra.setText("重新分组")
                 self.extra.show()
             self.heading.setToolTip(snap["title"])
-            self.hint.setText((j.get("origin","")+"   ·   点击组名展开，按 Ctrl 多选规格调整分组。"
+            self.hint.setText((j.get("origin","")+"   ·   展开后拖动规格到目标组，Ctrl 可多选。"
                                if n==5 else "")+"运费带「起」按起步价估算，双击可改实际金额。包邮填 0。")
             self.editing=(j["id"],j.get("rev"))
             if self.editing in self.drafts:
-                rows,shop=self.drafts[self.editing]
-                j=dict(j,proposal=rows,members=rows,shop=shop)
+                rows,shop,empty=self.drafts[self.editing]
+                j=dict(j,proposal=rows,members=rows,shop=shop,empty_groups=empty)
             self.split_review.load(j)
             self.split_review.show()
             self.editor.hide()
@@ -393,7 +393,7 @@ class Tasks(QWidget):
                 req.update(action="split",rows=self.split_review.values(),shop=self.split_review.shop.text())
             if n==5 and not confirm:
                 from PySide6.QtWidgets import QMessageBox
-                if QMessageBox.question(self,"重新分组","以当前规则和模型重新分组？将重置原规格的分组和排除选择，保留采购条件和补录行。",
+                if QMessageBox.question(self,"重新分组","以当前规则和模型重新分组？将重置空组、原规格的分组和排除选择，保留采购条件和补录行。",
                         QMessageBox.Yes | QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
                     return
                 req["action"]="regroup"

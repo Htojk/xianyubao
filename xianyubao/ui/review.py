@@ -4,10 +4,11 @@ from decimal import Decimal, InvalidOperation
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QHBoxLayout, QInputDialog,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QStyledItemDelegate, QTreeWidget,
+    QLabel, QLineEdit, QMessageBox, QPushButton, QStyledItemDelegate,
     QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..domain.freight import displayed, estimate
+from .group_tree import GroupTree
 from .preview import IconPreview, spec_paths
 
 
@@ -45,7 +46,29 @@ class SplitReview(QWidget):
         line.addWidget(self.expand)
         layout.addLayout(line)
 
-        self.tree = tree = QTreeWidget()
+        search = QHBoxLayout()
+        self.query = QLineEdit()
+        self.query.setPlaceholderText("查找组名、规格或 SKU")
+        self.query.setClearButtonEnabled(True)
+        self.query.returnPressed.connect(self.find_next)
+        search.addWidget(self.query, 1)
+        self.matches = QLabel()
+        self.query.textChanged.connect(self.matches.clear)
+        search.addWidget(self.matches)
+        find = QPushButton("查找下一项")
+        find.clicked.connect(self.find_next)
+        search.addWidget(find)
+        self.manage = []
+        for title, slot in [("＋ 新建组", self.create_group), ("改组名", self.rename),
+                            ("删除组", self.delete_group)]:
+            button = QPushButton(title)
+            button.clicked.connect(slot)
+            search.addWidget(button)
+            self.manage.append(button)
+        layout.addLayout(search)
+
+        self.tree = tree = GroupTree()
+        tree.moved.connect(self.assign)
         tree.setHeaderLabels(["售卖链接 / 原规格", "采购价 ¥", "运费 ¥", "起批", "库存", "SKU"])
         tree.setIconSize(QSize(36, 36))
         tree.setIndentation(18)
@@ -73,7 +96,7 @@ class SplitReview(QWidget):
 
         tools = QHBoxLayout()
         self.actions = []
-        for title, slot in [("改组名", self.rename), ("移到 / 新建组", self.move),
+        for title, slot in [("移动到组", self.move),
                             ("排除", self.exclude), ("补录规格", self.add)]:
             button = QPushButton(title)
             button.clicked.connect(slot)
@@ -95,7 +118,10 @@ class SplitReview(QWidget):
         self.locked = job["step"] == 7 or self.history
         self.shop.setText(job.get("shop", ""))
         self.shop.setReadOnly(self.locked)
-        for b in self.actions:
+        self.tree.setDragEnabled(not self.locked)
+        self.query.clear()
+        self.empty = list(job.get("empty_groups", [])) if not self.locked else []
+        for b in self.actions + self.manage:
             b.setVisible(not self.locked)
         self.fill.setVisible(not self.history)
         rows = job.get("members", []) if job["step"] == 7 else job.get("proposal", [])
@@ -122,23 +148,29 @@ class SplitReview(QWidget):
 
     def rebuild(self, focus=None):
         tree = self.tree
+        tree.reset_drag()
+        self.matches.clear()
+        opened = {tree.topLevelItem(i).name for i in range(tree.topLevelItemCount())
+                  if focus is not None and tree.topLevelItem(i).isExpanded()}
         tree.blockSignals(True)
         tree.clear()
         self.parents = {}
         self.items = []
+        names = dict.fromkeys(r["group"] for r in self.rows)
+        self.empty = [k for k in self.empty if k not in names]
+        for name in [*names, *self.empty]:
+            parent = self.parents[name] = QTreeWidgetItem(tree)
+            parent.name = name
+            parent.setSizeHint(0, QSize(0, 48))
+            font = parent.font(0)
+            font.setBold(True)
+            parent.setFont(0, font)
+            parent.setForeground(1, QColor("#d94e13"))
+            for col in range(len(self.fields)):
+                parent.setBackground(col, QColor("#f2f7fc" if name else "#fff4ed"))
+            parent.setExpanded(name in opened)
         for idx, row in enumerate(self.rows):
-            name = row["group"]
-            if name not in self.parents:
-                parent = self.parents[name] = QTreeWidgetItem(tree)
-                parent.name = name
-                parent.setSizeHint(0, QSize(0, 48))
-                font = parent.font(0)
-                font.setBold(True)
-                parent.setFont(0, font)
-                parent.setForeground(1, QColor("#d94e13"))
-                for col in range(len(self.fields)):
-                    parent.setBackground(col, QColor("#f2f7fc" if name else "#fff4ed"))
-            parent = self.parents[name]
+            parent = self.parents[row["group"]]
             child = QTreeWidgetItem(parent, [str(row.get(k, "")) for k in self.fields])
             self.items.append(child)
             child.idx = idx
@@ -166,12 +198,16 @@ class SplitReview(QWidget):
         else:
             tree.scrollToTop()
         tree.blockSignals(False)
+        self.expand_label()
 
     def update_group(self, parent):
         members = [self.rows[parent.child(i).idx] for i in range(parent.childCount())]
         title = parent.name or "已排除"
         parent.setText(0, f"{title}   ·   {len(members)} 款")
         parent.setToolTip(0, title)
+        if not members:
+            parent.setText(0, title + "   ·   拖入规格后生效")
+            return
         for col, key in enumerate(self.fields[1:5], 1):
             try:
                 raw = [r.get(key, "") for r in members]
@@ -189,7 +225,7 @@ class SplitReview(QWidget):
 
     def count(self):
         excluded = sum(not r["group"] for r in self.rows)
-        total = len(self.parents) - int("" in self.parents)
+        total = len({r["group"] for r in self.rows if r["group"]})
         kind = "规则预览" if self.previewing else "已确认" if self.history else "预计"
         self.summary.setText(f"{len(self.rows)} 个规格   →   {kind} {total} 条链接    排除 {excluded} 项")
 
@@ -234,24 +270,82 @@ class SplitReview(QWidget):
             self.rows[i]["group"] = name
         self.rebuild(name)
 
+    def find_next(self):
+        key = self.query.text().strip().casefold()
+        if not key:
+            return
+        results = []
+        for parent in self.parents.values():
+            if key in (parent.name or "已排除").casefold():
+                results.append(parent)
+            for i in range(parent.childCount()):
+                child = parent.child(i)
+                if any(key in child.text(col).casefold() for col in (0, 5)):
+                    results.append(child)
+        if not results:
+            self.matches.setText("无匹配")
+            return
+        current = self.tree.currentItem()
+        pos = (results.index(current)+1) % len(results) if current in results else 0
+        item = results[pos]
+        (item.parent() or item).setExpanded(True)
+        self.tree.clearSelection()
+        self.tree.setCurrentItem(item)
+        self.tree.scrollToItem(item)
+        self.matches.setText(f"{pos+1} / {len(results)}")
+
+    def group_name(self, old=""):
+        name, ok = QInputDialog.getText(self, "修改组名" if old else "新建组", "售卖链接名称", text=old)
+        name = name.strip()
+        if not ok or name == old:
+            return
+        if not name or len(name)>64 or not name.isprintable() or name == "已排除":
+            QMessageBox.information(self, "组名无效", "请填写 1–64 个可显示字符，不能使用「已排除」。")
+        elif name in self.parents:
+            QMessageBox.information(self, "已有同名组", "可拖动规格到已有组。")
+        else:
+            return name
+
+    def create_group(self):
+        if not self.locked and (name := self.group_name()):
+            self.empty.append(name)
+            self.rebuild(name)
+
+    def delete_group(self):
+        item = self.tree.currentItem()
+        if self.locked or not item:
+            return
+        parent = item.parent() or item
+        if not parent.name:
+            return
+        if not parent.childCount():
+            self.empty.remove(parent.name)
+            self.rebuild()
+        elif QMessageBox.question(self, "删除组",
+                f"删除「{parent.name}」？组内 {parent.childCount()} 款将移到「已排除」，确认拆分前可拖回。",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+            self.assign([parent.child(i).idx for i in range(parent.childCount())], "")
+
     def rename(self):
         item = self.tree.currentItem()
         if not item:
             self.summary.setText("请先选中需要改名的组")
             return
         parent = item.parent() or item
-        name, ok = QInputDialog.getText(self, "修改组名", "售卖链接名称", text=parent.name)
-        if ok and name.strip():
-            if name.strip() in self.parents and name.strip() != parent.name:
-                QMessageBox.information(self, "已有同名组", "合并分组请使用「移到 / 新建组」。")
-                return
-            self.assign([parent.child(i).idx for i in range(parent.childCount())], name.strip())
+        if self.locked or not parent.name:
+            return
+        if name := self.group_name(parent.name):
+            if parent.childCount():
+                self.assign([parent.child(i).idx for i in range(parent.childCount())], name)
+            else:
+                self.empty[self.empty.index(parent.name)] = name
+                self.rebuild(name)
 
     def move(self):
         indices = self.selected()
-        if indices:
-            name, ok = QInputDialog.getItem(self, "调整分组", f"移动 {len(indices)} 项到已有组，或输入新组名",
-                                            [k for k in self.parents if k], 0, True)
+        if indices and any(self.parents):
+            name, ok = QInputDialog.getItem(self, "调整分组", f"移动 {len(indices)} 项到",
+                                            [k for k in self.parents if k], 0, False)
             if ok and name.strip():
                 self.assign(indices, name.strip())
 
