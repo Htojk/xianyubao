@@ -51,6 +51,21 @@ class Automatic(TestCase):
         self.form.assert_not_called()
         self.submit.assert_not_called()
 
+    def test_resume_notifies_review_after_save(self):
+        a=self.agent
+        a.model.ask.side_effect=None
+        a.model.ask.return_value=None
+        job=a.save(a.find("p"),9,title="印泥",snapshot=self.snap,
+                   members=[dict(spec="蓝大",sale=1390)])
+        events=[]
+        a.progress=lambda key,n: events.append((n,a.find(key)["step"]))
+        a.run("p",dict(action="auto",rev=job["rev"]))
+        self.assertEqual(events,[(9,9),(10,10)])
+        saved=a.find("p")
+        a.run("p",dict(action="save_draft",text=saved["draft"],rev=saved["rev"]))
+        self.assertEqual(a.find("p")["rev"],saved["rev"]+1)
+        self.assertFalse(a.find("p")["error"])
+
     def test_recapture(self):
         a=self.agent
         a.run("p")
