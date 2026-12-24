@@ -1,14 +1,14 @@
 [Setup]
 AppId=Htojk.Xianyubao
 AppName=闲鱼宝
-AppVersion=0.8.1
+AppVersion=0.8.2
 DefaultDirName={localappdata}\Programs\Xianyubao
 DefaultGroupName=闲鱼宝
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=闲鱼宝-Setup-0.8.1-x64
+OutputBaseFilename=闲鱼宝-Setup-0.8.2-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
@@ -19,7 +19,7 @@ CloseApplications=no
 Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Files]
-Source: "..\dist\0.8.1\闲鱼宝\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\0.8.2\闲鱼宝\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"

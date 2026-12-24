@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,QLineEdit,QTableWidget,QTableWidgetItem,QHeaderView,
     QAbstractItemView,QApplication,
 )
+from .preview import IconPreview
 from .tasks import Tasks, STEPS
 from ..domain.quotes import money, sale_price
 
@@ -200,6 +201,7 @@ class Board(QWidget):
         hdr.setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
         for col,width in enumerate([158,146,106,106,110],1):
             self.table.setColumnWidth(col,width)
+        self.icons = IconPreview(self.table)
         self.table.cellDoubleClicked.connect(lambda r,_:self.selected.emit(self.rows[r]["id"]))
         self.empty = QWidget()
         blank = QVBoxLayout(self.empty)
@@ -260,6 +262,7 @@ class Board(QWidget):
                 item.setToolTip(v + ("\n绑定时间："+j["bound_at"] if c==0 and j.get("bound_at") else ""))
                 if c==0 and j.get("images"):
                     item.setIcon(QIcon(j["images"][0]))
+                    item.setData(Qt.UserRole, j["images"][0])
                 self.table.setItem(r,c,item)
             btn = named(QPushButton("查看货源" if not self.mode else "继续处理"),"link")
             btn.clicked.connect(lambda _,key=j["id"]:self.selected.emit(key))

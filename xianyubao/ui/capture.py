@@ -1,8 +1,7 @@
 """Read-only projection of the collected offer. Never fetch images from the UI."""
-import os
 import re
 from decimal import Decimal
-from pathlib import Path
+from .preview import IconPreview, show_photo, spec_paths
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPixmap
@@ -11,12 +10,14 @@ from PySide6.QtWidgets import (QApplication, QHeaderView, QHBoxLayout, QLabel,
                                QVBoxLayout, QWidget)
 
 
-def thumbnail(snap, spec):
-    url = snap.get("spec_images", {}).get(spec)
-    key = snap.get("thumbnails", {}).get(url, "")
-    if re.fullmatch("[0-9a-f]{64}", key):
-        return QPixmap(str(Path(os.environ["LOCALAPPDATA"]) / "XianhuoTai" / "thumbs" / (key + ".png")))
-    return QPixmap()
+class Cover(QLabel):
+    path = ""
+
+    def mouseReleaseEvent(self, event):
+        if self.path and event.button() == Qt.LeftButton:
+            show_photo(self, self.path, self.toolTip())
+        else:
+            super().mouseReleaseEvent(event)
 
 
 def price_text(snap):
@@ -46,7 +47,7 @@ class CaptureView(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
         top = QHBoxLayout()
-        self.preview = label()
+        self.preview = Cover()
         self.preview.setFixedSize(120, 120)
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setStyleSheet("background:#f5f7fa;color:#748398;border-radius:10px")
@@ -76,6 +77,7 @@ class CaptureView(QWidget):
         table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         table.setColumnWidth(3, 110)
         table.currentCellChanged.connect(self.select)
+        self.icons = IconPreview(table)
         table.cellClicked.connect(self.copy_link)
         layout.addWidget(table, 1)
         foot = QHBoxLayout()
@@ -97,6 +99,10 @@ class CaptureView(QWidget):
         minimum = next((s for s in snap.get("evidence", []) if re.fullmatch(r"\d+\s*.起批", s)), "")
         self.meta.setText("   ·   ".join(filter(None, [shop, minimum, f"{len(self.specs)} 个规格",
                             f"{len(self.links)} 条图片链接"])))
+        self.paths = spec_paths(snap)
+        self.preview.path = ""
+        self.preview.setToolTip("")
+        self.preview.unsetCursor()
         self.preview.setText("暂无规格图")
         self.status.setText("点击规格预览图片")
         table = self.table
@@ -107,9 +113,9 @@ class CaptureView(QWidget):
             link = self.links.get(spec)
             name = QTableWidgetItem(spec or "未识别规格")
             name.setToolTip(spec)
-            photo = thumbnail(snap, spec)
-            if not photo.isNull():
-                name.setIcon(QIcon(photo))
+            if path := self.paths.get(spec):
+                name.setIcon(QIcon(path))
+                name.setData(Qt.UserRole, path)
             table.setItem(i, 0, name)
             price = row.get("price")
             cost = QTableWidgetItem(f"¥{Decimal(price):.2f}" if price else "待核实")
@@ -127,7 +133,10 @@ class CaptureView(QWidget):
         if row < 0:
             return
         spec = self.specs[row]
-        photo = thumbnail(self.snap, spec)
+        self.preview.path = self.paths.get(spec, "")
+        self.preview.setCursor(Qt.PointingHandCursor if self.preview.path else Qt.ArrowCursor)
+        self.preview.setToolTip(spec)
+        photo = QPixmap(self.preview.path) if self.preview.path else QPixmap()
         if photo.isNull():
             self.preview.setText("预览不可用" if self.links.get(spec) else "暂无规格图")
         else:

@@ -1,5 +1,6 @@
 import json
 import sys
+from .preview import PhotoStrip
 from .progress import Progress, families, preferred
 from PySide6.QtWidgets import QListWidgetItem
 from PySide6.QtCore import QProcess, Qt, Signal
@@ -47,7 +48,7 @@ class Tasks(QWidget):
         self.account=QLineEdit()
         self.account.setPlaceholderText("核对发布页后输入当前闲鱼昵称")
         self.editor = QPlainTextEdit()
-        self.thumbs = QLabel()
+        self.thumbs = PhotoStrip(compact=True)
         right.addWidget(self.thumbs)
         self.info = QLabel()
         self.info.setTextFormat(Qt.TextFormat.PlainText)
@@ -177,16 +178,9 @@ class Tasks(QWidget):
                              "货源详情" if n==19 else "已拆分，请选择下方规格任务" if n==0 else "任务队列")
         self.thumbs.clear()
         self.thumbs.setVisible(bool(j.get("images")) and n not in (5,7))
-        if j.get("images"):
-            from PySide6.QtGui import QPixmap, QPainter
-            from PySide6.QtCore import Qt
-            canvas = QPixmap(540,60)
-            canvas.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(canvas)
-            for i,path in enumerate(j["images"]):
-                painter.drawPixmap(i*60,0,QPixmap(path).scaled(58,58,Qt.AspectRatioMode.KeepAspectRatio))
-            painter.end()
-            self.thumbs.setPixmap(canvas)
+        titles = {m["path"]:m["spec"] or m["role"] for m in j.get("materials",[]) if m.get("path")}
+        for path in j.get("images",[]):
+            self.thumbs.add_photo(path, titles.get(path, j.get("title","商品图片")))
         self.extra.setText("打开商品")
         self.extra.setVisible(n == 2)
         self.ok.setObjectName("primary")

@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QHBoxLayout, QInp
     QLabel, QLineEdit, QMessageBox, QPushButton, QStyledItemDelegate, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .capture import thumbnail
+from .preview import IconPreview, spec_paths
 
 
 class CellEditor(QStyledItemDelegate):
@@ -64,6 +64,7 @@ class SplitReview(QWidget):
             QTreeWidget QLineEdit {padding:2px;}
         """)
         tree.itemChanged.connect(self.changed)
+        self.icons = IconPreview(tree)
         tree.itemClicked.connect(self.clicked)
         tree.itemExpanded.connect(self.expand_label)
         tree.itemCollapsed.connect(self.expand_label)
@@ -89,6 +90,7 @@ class SplitReview(QWidget):
         self.job = job
         self.previewing = preview
         self.snap = job.get("snapshot", {})
+        self.paths = spec_paths(self.snap)
         self.locked = job["step"] == 7 or self.history
         self.shop.setText(job.get("shop", ""))
         self.shop.setReadOnly(self.locked)
@@ -139,11 +141,12 @@ class SplitReview(QWidget):
             child.setSizeHint(0, QSize(0, 44))
             if not self.history:
                 child.setFlags(child.flags() | Qt.ItemFlag.ItemIsEditable)
-            photo = thumbnail(self.snap, row.get("spec", ""))
-            if not photo.isNull():
-                child.setIcon(0, QIcon(photo))
+            if path := self.paths.get(row.get("spec", "")):
+                child.setIcon(0, QIcon(path))
+                child.setData(0, Qt.UserRole, path)
                 if parent.icon(0).isNull():
                     parent.setIcon(0, child.icon(0))
+                    parent.setData(0, Qt.UserRole, path)
         tree.setColumnHidden(5, self.history and not any(r.get("sku") for r in self.rows))
         for parent in self.parents.values():
             self.update_group(parent)

@@ -13,6 +13,7 @@
 | 登录、采集和预览 N02–N03 | `adapters/browser.py`、`adapters/source.py`、`adapters/thumbnails.py`、`ui/capture.py` |
 | 规格拆分与确认 N04–N05 | `domain/grouping.py`、`domain/classify.py`、`ui/review.py`、`domain/sale.py`，见[规格拆分策略](grouping.md) |
 | 模型配置与调用 | `ui/model_settings.py`、`adapters/model.py` |
+| 商品图片统一放大 | `ui/preview.py` 的 IconPreview 处理表格和树的图标点击，PhotoStrip 处理图片列表。仅使用本地图片，原始图缺失时回退到缓存缩略图。 |
 | 图片、文案和发布适配 | `adapters/photos.py`、`domain/copy.py`、`adapters/publish.py` |
 
 ## 分层职责
