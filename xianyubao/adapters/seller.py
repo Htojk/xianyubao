@@ -164,6 +164,42 @@ def repair_description(browser,job):
     ensure_description(page,body,action,repair=True)
 
 
+def select_location(page, action, target):
+    city = target.get("city")
+    if not city:
+        return "未识别发货市，请核对所在地"
+    if city in ("市辖区","县"):
+        city = target["province"]
+    if "直辖县" in city:
+        city = target["district"]
+    page.seller_stage = "选择宝贝所在地 "+city
+    field = page.locator('[class*="addressWrap--"]:visible')
+    field.wait_for()
+    action(field.click)
+    modal = page.locator(".ant-modal:visible").filter(has_text="宝贝所在地")
+    search = modal.get_by_placeholder("搜索地点")
+    search.wait_for()
+    # The map's city-only suggestion has no selectable point.
+    for query in (city,city+"博物馆",city+"公园"):
+        action(lambda:search.fill(query))
+        page.wait_for_timeout(1300)
+        choices = page.locator(".auto-item:visible")
+        names = choices.all_inner_texts()
+        valid = [n.strip() for n in names if n.startswith(city.rstrip("市"))
+                 and n.strip() not in (city,city.rstrip("市"))
+                 and not re.search("驻|办事处|分公司",n)]
+        if not valid:
+            continue
+        name = next((n for n in valid if re.search("公园|广场|博物馆|图书馆",n)),valid[0])
+        option = choices.filter(has_text=re.compile("^"+re.escape(name)+"$")).first
+        action(option.click)
+        modal.wait_for(state="hidden",timeout=5000)
+        if name not in field.inner_text():
+            raise ValueError("所在地回读不一致，请核对发货城市")
+        return city+" · "+name
+    raise ValueError("未找到匹配发货城市的地点，请在工作台核对")
+
+
 def fill(browser,page,data):
     page.set_default_timeout(6500)
     def action(fn):
@@ -197,6 +233,8 @@ def fill(browser,page,data):
     wait_images(gallery,len(data["photos"]))
     page.seller_stage="填写宝贝描述"
     ensure_description(page,data["body"],action,repair=True)
+    location=data.get("location") or {}
+    page.seller_location_status = select_location(page,action,location)
     rows=data["rows"]
     if len(rows)>1:
         action(page.locator("button").filter(has_text="添加规格类型").click)

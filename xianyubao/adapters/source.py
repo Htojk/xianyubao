@@ -2,6 +2,7 @@ import re
 from datetime import datetime, timezone
 
 from ..domain.freight import freight, estimate
+from ..domain.location import from_text as location_from_text, label as location_label
 from .sku_layouts import read_layout
 
 
@@ -26,7 +27,8 @@ def snapshot(title, text, images):
     lines = [s + lines[i+1] if s in ("¥","￥") and i+1<len(lines) else s
              for i,s in enumerate(lines)]
     return dict(specs=specs,title=title.split(" - ")[0], captured=datetime.now(timezone.utc).isoformat(),
-                evidence=[s[:160] for s in lines if len(s)<90 and re.search(r"运费|快递费|邮费|免邮|库存|起批|包邮|¥|￥|元|件起|颜色|规格|店铺", s)][:80],
+                location=location_from_text(lines),
+                evidence=[s[:160] for s in lines if len(s)<90 and re.search(r"运费|快递费|邮费|免邮|库存|起批|包邮|¥|￥|元|件起|颜色|规格|店铺|产地|发货地|发货地址|所在地|经营地址", s)][:120],
                 photos=list(dict.fromkeys(images))[:40])
 
 
@@ -69,8 +71,10 @@ def details(page, snap, browser, url):
         price=""
     dimensions = {r["spec"]:r.get("dimensions", [[r["axis"],r["spec"]]])
                   for r in raw["rows"] if r["spec"] in offers and (r.get("dimensions") or r["axis"])}
+    location = snap.get("location") or location_from_text(snap["evidence"])
+    location["label"] = location_label(location)
     return dict(snap,freight=charge,dimensions=dimensions,layout=raw["layout"],specs=specs,offers=offers,shop=raw["shop"][:100],
-                spec_images=images,display_price=price)
+                spec_images=images,display_price=price,location=location)
 
 
 def collect(browser, url):

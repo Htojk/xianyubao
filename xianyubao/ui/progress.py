@@ -36,6 +36,7 @@ def summary(j,parent,index):
     if index==0:
         return "\n".join([snap.get("title","尚未获取商品名"),j.get("url",""),
             "采集时间  "+snap.get("captured","—"),"店铺  "+j.get("shop",snap.get("shop","—")),
+            "发货地  "+((snap.get("location") or {}).get("label","待识别")),
             "",f"原始规格（{len(snap.get('specs',[]))}）",*snap.get("specs",[]),
             "", "页面价格、库存与运费",*snap.get("evidence",[])])
     if index==1:

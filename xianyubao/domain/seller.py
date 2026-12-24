@@ -3,6 +3,7 @@ import re
 from .copy import MAX_COPY, review
 from .quotes import sale_price
 from .materials import image_id
+from .location import label as location_label
 
 
 def options(job):
@@ -70,8 +71,22 @@ def plan(job, axis="", stock=DEFAULT_STOCK):
             raise ValueError("缺少可用主图，请补充商品图片后再填写")
         price=sale_price(min(m["sale"] for m in job["members"]))
         single=dict(label="无规格",price=price,stock=str(stock),image=photos[0])
-        return dict(axis="",rows=[single],photos=photos,body=draft,missing=True)
+        return dict(axis="",rows=[single],photos=photos,body=draft,missing=True,
+                    location=location_for_snapshot(job["snapshot"]))
     if len(set(labels))!=len(labels) or any(not s.strip() for s in labels):
         raise ValueError("规格值重复或为空，请核对原规格")
     photos=list(dict.fromkeys([rows[0]["image"],*extras,*[r["image"] for r in rows[1:]]]))[:9]
-    return dict(axis=axis.strip() or kind,rows=rows,photos=photos,body=draft)
+    return dict(axis=axis.strip() or kind,rows=rows,photos=photos,body=draft,
+                location=location_for_snapshot(job["snapshot"]))
+
+
+def location_for_snapshot(snap):
+    """Prefer an explicitly labelled source field; also accept current snapshots."""
+    from .location import from_text
+    current = snap.get("location") or {}
+    if current.get("province") and current.get("city"):
+        return dict(current)
+    found = from_text(snap.get("evidence", []))
+    if found.get("province") and found.get("city"):
+        found["label"] = location_label(found)
+    return found

@@ -99,6 +99,9 @@ class SellerReview(QWidget):
         self.axis.setEnabled(not missing and not rec and len(labels)>1)
         self.title.setText(f"计划 {len(self.family)} 条商品链接   ·   {rec.get('status','待填写')}   ·   "+job["draft"].splitlines()[0][:55])
         self.table.setRowCount(len(labels))
+        from ..domain.seller import location_for_snapshot
+        from ..domain.location import label
+        self.title.setText(self.title.text()+"   ·   "+(rec.get("location") or label(location_for_snapshot(job["snapshot"]))))
         for i,(label,row) in enumerate(zip(labels,job["members"])):
             path=paths.get(row["spec"])
             price=sale_price(row["sale"]) if row.get("sale") else "待核价"

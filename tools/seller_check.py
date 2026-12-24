@@ -101,12 +101,26 @@ def login_checks(browser):
     browser.ctx.route("https://seller.goofish.com/**",landing)
 
 
+def address_check(browser):
+    from xianyubao.adapters.seller import select_location
+    page=browser.ctx.new_page()
+    page.set_content("""<button class="addressWrap--demo" id="locationField"
+        onclick="document.querySelector('.ant-modal').hidden=false">请选择地址</button>
+        <div class="ant-modal" hidden>宝贝所在地<input placeholder="搜索地点">
+        <div class="auto-item">金华市</div><div class="auto-item">成都博物馆</div>
+        <div class="auto-item" onclick="this.parentNode.hidden=true;locationField.innerText=this.innerText">金华市博物馆</div>
+        </div>""")
+    assert select_location(page,browser.action,dict(city="金华市"))=="金华市 · 金华市博物馆"
+    page.close()
+
+
 def check(root,pw):
     b=Browser(root,sleep=lambda _:None)
     chromium=pw.chromium.launch(executable_path=os.getenv("XIANYUBAO_CHROMIUM"))
     b.ctx=chromium.new_context(service_workers="block")
     b.ctx.route("**/*",lambda route:route.fulfill(body=HTML,content_type="text/html; charset=utf-8"))
     login_checks(b)
+    address_check(b)
     jobs=Jobs(root)
     agent=Agent(jobs,b,None)
     gallery=root/"gallery"

@@ -50,13 +50,15 @@ def prepare_forms(agent,request):
             reason=f"{getattr(page,'seller_stage','填写表单')} · {reason}"
             agent.save(job,10,seller=dict(record,reason=reason))
             raise ValueError(f"{job['title']} · {reason}。已暂停，请核对当前页面，未点击发布") from e
-        return dict(index=state["index"],key=key,rev=job["rev"],count=count)
+        return dict(index=state["index"],key=key,rev=job["rev"],count=count,
+                    location=getattr(page,"seller_location_status","未选择"))
 
     def confirm(state):
         job=agent.find(state["key"])
         if job["rev"]!=state["rev"]:
             raise ValueError("版本已变化，请人工核对工作台")
-        agent.save(job,10,seller=dict(job["seller"],status="已填写",count=state["count"]))
+        agent.save(job,10,seller=dict(job["seller"],status="已填写",count=state["count"],
+                                      location=state.get("location","未选择")))
         agent.progress(job["id"],13)
         return dict(index=state["index"]+1)
 
