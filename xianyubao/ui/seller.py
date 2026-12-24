@@ -94,7 +94,7 @@ class SellerReview(QWidget):
         self.all.setEnabled(bool(self.pending))
         self.all.setText(f"填写全部待填商品（{len(self.pending)}）")
         self.note.setText((f"本次每款库存 {rec['stock']}。请核对工作台表单、类目、发货设置和所在地。" if rec else
-            "每组打开独立表单。填写前复核货源，逐款上传图片。请在工作台核对类目、运费和所在地。")+" 不会自动发布。")
+            "每组打开独立表单。使用已保存的采购信息，不重查库存，逐款上传图片。请在工作台核对类目、运费和所在地。")+" 不会自动发布。")
 
     def release(self):
         if QMessageBox.question(self,"解除记录","确认该商品未发布且已关闭旧表单？解除记录不会删除平台商品。",

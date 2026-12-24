@@ -64,20 +64,3 @@ def plan(job, axis="", stock=1):
     extras=[a["path"] for a in assets if not a.get("spec") and a.get("path")]
     photos=list(dict.fromkeys([rows[0]["image"],*extras,*[r["image"] for r in rows[1:]]]))[:9]
     return dict(axis=axis.strip() or kind,rows=rows,photos=photos,body=draft)
-
-
-def recheck(job, latest, stock):
-    old=job["snapshot"]
-    if any(old.get(k)!=latest.get(k) for k in ("title","shop","specs")):
-        raise ValueError("商品、店铺或规格已变化，请重新采集核对")
-    from .freight import displayed
-    if displayed(old)!=displayed(latest):
-        raise ValueError("货源运费已变化，请核对")
-    for m in job["members"]:
-        s=m["spec"]
-        now=latest.get("offers",{}).get(s,{})
-        before=old.get("offers",{}).get(s,{})
-        if (not now.get("price") or any(now.get(k)!=before.get(k) for k in ("price","minimum","sku"))
-                or not str(now.get("stock","")).isdigit() or int(now["stock"])<stock
-                or image_id(old.get("spec_images",{}).get(s,""))!=image_id(latest.get("spec_images",{}).get(s,""))):
-            raise ValueError(f"{s} 的货源报价、图片或库存需复核")

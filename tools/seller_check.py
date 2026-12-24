@@ -95,12 +95,9 @@ def check(root,pw):
         panel.all.click()
     req,=requests
     assert len(req["versions"])==2
-    with patch("xianyubao.workflow.seller.collect",return_value=snap):
-        try:
-            prepare_forms(agent,req)
-        except Exception:
-            print(repr(b.pages[URL].locator("[contenteditable]").inner_text()),flush=True)
-            raise
+    with patch.object(b,"open",wraps=b.open) as opened:
+        prepare_forms(agent,req)
+        assert [c.args[0] for c in opened.call_args_list]==[URL,URL]
     assert all(agent.find(k)["seller"]["status"]=="已填写" for k in req["versions"])
     for k in req["versions"]:
         p=b.pages["seller:"+k]

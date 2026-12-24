@@ -2,7 +2,7 @@ from copy import deepcopy
 from unittest import TestCase
 
 from xianyubao.domain.copy import pricing
-from xianyubao.domain.seller import plan, recheck, options
+from xianyubao.domain.seller import plan, options
 
 
 class Seller(TestCase):
@@ -46,12 +46,3 @@ class Seller(TestCase):
                 j["draft"]=j["draft"].replace("13.9","0.9")
             with self.subTest(change=change), self.assertRaises(ValueError):
                 plan(j)
-
-    def test_source_change(self):
-        snap=self.j["snapshot"]
-        recheck(self.j,snap,1)
-        for key,value in (("price","5"),("stock","0"),("minimum","2")):
-            latest=deepcopy(snap)
-            latest["offers"]["黄色 / 25g"][key]=value
-            with self.assertRaises(ValueError):
-                recheck(self.j,latest,1)
