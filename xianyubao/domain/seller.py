@@ -49,21 +49,29 @@ def plan(job, axis="", stock=DEFAULT_STOCK):
     if len(draft)>MAX_COPY or "待核价" in draft or "预估" in draft:
         raise ValueError("请先重新生成文案并核实报价")
     kind,labels=options(job)
-    if len(set(labels))!=len(labels) or any(not s.strip() for s in labels):
-        raise ValueError("规格值重复或为空，请核对原规格")
     assets=job.get("materials",[])
     rows=[]
     for m,label in zip(job["members"],labels):
         spec=m["spec"]
         matches=[a for a in assets if a.get("spec")==spec]
-        if len(matches)!=1 or not matches[0].get("path"):
-            raise ValueError(f"{spec} 缺少唯一的本地规格图")
+        if len(matches)>1:
+            raise ValueError(f"{spec} 有重复规格图，请核对素材")
+        path=matches[0].get("path") if matches else None
         source=job["snapshot"].get("spec_images",{}).get(spec)
-        if source and image_id(source)!=image_id(matches[0].get("url","")):
+        if path and source and image_id(source)!=image_id(matches[0].get("url","")):
             raise ValueError(f"{spec} 的规格图与货源不一致")
         if not m.get("sale") or not str(m.get("stock","")).isdigit() or int(m["stock"])<stock:
             raise ValueError(f"{spec} 缺少售价或库存不足")
-        rows.append(dict(spec=spec,label=label,price=sale_price(m["sale"]),stock=str(stock),image=matches[0]["path"]))
+        rows.append(dict(spec=spec,label=label,price=sale_price(m["sale"]),stock=str(stock),image=path))
     extras=[a["path"] for a in assets if not a.get("spec") and a.get("path")]
+    if any(not row["image"] for row in rows):
+        photos=list(dict.fromkeys(extras+[r["image"] for r in rows if r["image"]]))[:9]
+        if not photos:
+            raise ValueError("缺少可用主图，请补充商品图片后再填写")
+        price=sale_price(min(m["sale"] for m in job["members"]))
+        single=dict(label="无规格",price=price,stock=str(stock),image=photos[0])
+        return dict(axis="",rows=[single],photos=photos,body=draft,missing=True)
+    if len(set(labels))!=len(labels) or any(not s.strip() for s in labels):
+        raise ValueError("规格值重复或为空，请核对原规格")
     photos=list(dict.fromkeys([rows[0]["image"],*extras,*[r["image"] for r in rows[1:]]]))[:9]
     return dict(axis=axis.strip() or kind,rows=rows,photos=photos,body=draft)

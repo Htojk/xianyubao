@@ -1,10 +1,18 @@
+import os
+from pathlib import Path
+
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QComboBox,QHeaderView,QHBoxLayout,QLabel,QMessageBox,
     QPushButton,QSpinBox,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget)
 from .preview import IconPreview
+from ..adapters.photos import cached_job
 from ..domain.seller import DEFAULT_STOCK,options,plan
 from ..domain.quotes import sale_price
+
+
+def local_draft(job):
+    return cached_job(job,Path(os.environ.get("LOCALAPPDATA",""))/"XianhuoTai")
 
 
 class SellerReview(QWidget):
@@ -29,7 +37,8 @@ class SellerReview(QWidget):
         self.stock.setValue(DEFAULT_STOCK)
         login=QPushButton("登录卖家工作台")
         login.clicked.connect(lambda:self.task.send(dict(action="seller_login")))
-        for widget in (QLabel("规格类型"),self.axis,QLabel("每款库存"),self.stock):
+        self.stock_label=QLabel("每款库存")
+        for widget in (QLabel("规格类型"),self.axis,self.stock_label,self.stock):
             line.addWidget(widget)
         line.addStretch()
         self.repair=QPushButton("补填描述")
@@ -77,13 +86,19 @@ class SellerReview(QWidget):
         self.pending=[r for r in self.family if not r.get("seller")]
         rec=job.get("seller") or {}
         axis,labels=options(job)
+        local=local_draft(job)
+        paths={a["spec"]:a.get("path") for a in local["materials"] if a.get("spec")}
+        missing=rec.get("missing",False) if rec else any(not paths.get(m["spec"]) for m in job["members"])
+        self.stock_label.setText("整条库存" if missing else "每款库存")
+        if rec and not self.pending:
+            self.stock.setValue(rec["stock"])
+        self.stock.setEnabled(not rec or bool(self.pending))
         self.axis.blockSignals(True)
-        self.axis.setCurrentText(rec.get("axis") or self.axes.get(job["id"],axis))
+        self.axis.setCurrentText("无规格" if missing else rec.get("axis") or self.axes.get(job["id"],axis))
         self.axis.blockSignals(False)
-        self.axis.setEnabled(not rec and len(labels)>1)
+        self.axis.setEnabled(not missing and not rec and len(labels)>1)
         self.title.setText(f"计划 {len(self.family)} 条商品链接   ·   {rec.get('status','待填写')}   ·   "+job["draft"].splitlines()[0][:55])
         self.table.setRowCount(len(labels))
-        paths={a["spec"]:a.get("path") for a in job.get("materials",[]) if a.get("spec")}
         for i,(label,row) in enumerate(zip(labels,job["members"])):
             path=paths.get(row["spec"])
             price=sale_price(row["sale"]) if row.get("sale") else "待核价"
@@ -105,6 +120,16 @@ class SellerReview(QWidget):
         self.note.setText((rec.get("reason") or f"本次每款库存 {rec['stock']}。请核对工作台表单、类目、发货设置和所在地。" if rec else
             "每组打开独立表单。使用已保存的采购信息，不重查库存，逐款上传图片。请在工作台核对类目、运费和所在地。")+" 不会自动发布。")
 
+        if missing:
+            prices=[m.get("sale") for m in job["members"]]
+            price=rec.get("price") or (sale_price(min(prices)) if all(prices) else "待核价")
+            note=f"缺少规格图，整组按 1 条无规格商品填写，售价 ¥{price}。表格仅供核对原款式。"
+            if not any(a.get("path") for a in local["materials"]):
+                note+=" 缺少可用主图，请补充图片。"
+            if rec:
+                note+=f" 已填表单库存设置为 {rec['stock']} 件。"
+            self.note.setText(note+" "+rec.get("reason","")+" 不会自动发布。")
+
     def repair_description(self):
         self.task.send(dict(action="seller_description",id=self.job["id"],rev=self.job["rev"]))
 
@@ -125,6 +150,7 @@ class SellerReview(QWidget):
     def start(self,batch):
         jobs=self.pending if batch else [self.job]
         versions={}
+        singles={}
         for j in jobs:
             key=(j["id"],j["rev"])
             edits=self.task.copy_edits.get(key)
@@ -140,12 +166,18 @@ class SellerReview(QWidget):
                 self.note.setText("请先保存修改过的文案 · "+j["title"])
                 return
             try:
-                plan(j,self.axes.get(j["id"],""),self.stock.value())
+                data=plan(local_draft(j),self.axes.get(j["id"],""),self.stock.value())
+                if data.get("missing"):
+                    singles[j["id"]]=data["rows"][0]["price"]
             except ValueError as exc:
                 self.note.setText(j.get("title","")+" · "+str(exc))
                 return
             versions[j["id"]]=j["rev"]
+        details=""
+        if singles:
+            details="\n缺图组不创建规格，按组内最低售价填写，库存按整条计算。\n"+"\n".join(
+                f"{j['title']}  ¥{singles[j['id']]}" for j in jobs if j["id"] in singles)
         if QMessageBox.question(self,"确认填写闲鱼工作台",
-                f"将向当前登录的卖家工作台上传 {len(jobs)} 组已保存的文案和图片，每款库存 {self.stock.value()} 件。请确认账号和图片使用权。仅填写，不点击发布。",
+                f"将向当前登录的卖家工作台上传 {len(jobs)} 组已保存的文案和图片，库存设置为 {self.stock.value()} 件。请确认账号和图片使用权。仅填写，不点击发布。"+details,
                 QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
-            self.task.send(dict(action="seller_fill",versions=versions,axes=self.axes,stock=self.stock.value()))
+            self.task.send(dict(action="seller_fill",versions=versions,axes=self.axes,stock=self.stock.value(),singles=singles))

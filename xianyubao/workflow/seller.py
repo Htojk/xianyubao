@@ -1,6 +1,7 @@
 """N11–N13 side path from saved N10 drafts, with no edge to submission."""
 from langgraph.graph import StateGraph, START, END
 from ..adapters.seller import URL, fill, validate_files, check_page
+from ..adapters.photos import cached_job
 from ..domain.seller import DEFAULT_STOCK, plan
 
 
@@ -20,7 +21,10 @@ def prepare_forms(agent,request):
             if job.get("seller"):
                 raise ValueError("已有填写记录，请先核对原表单，避免重复")
             try:
-                plans[key]=plan(job,request.get("axes",{}).get(key,""),stock)
+                plans[key]=plan(cached_job(job,agent.jobs.root),request.get("axes",{}).get(key,""),stock)
+                price=plans[key]["rows"][0]["price"] if plans[key].get("missing") else None
+                if "singles" in request and request["singles"].get(key)!=price:
+                    raise ValueError("规格图状态已变化，请刷新后核对填写方式")
                 validate_files(plans[key],agent.jobs.root)
             except ValueError as e:
                 raise ValueError(f"{job['title']} · {e}") from e
@@ -38,6 +42,8 @@ def prepare_forms(agent,request):
         b.pages["seller:"+key]=page
         data=plans[key]
         record=dict(status="需核对",axis=data["axis"],stock=stock)
+        if data.get("missing"):
+            record.update(missing=True,price=data["rows"][0]["price"])
         job=agent.save(job,10,seller=record)
         try:
             count=fill(b,page,data)

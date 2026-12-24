@@ -5,6 +5,29 @@ from urllib.parse import urlsplit
 from PIL import Image, ImageOps
 
 
+def cached_job(job, root):
+    """Read-only view of the saved draft with missing local files marked."""
+    assets = [dict(a) for a in job.get("materials", [])]
+    for asset in assets:
+        if asset.get("path") and not Path(asset["path"]).is_file():
+            asset.pop("path")
+    if not any(a.get("path") for a in assets):
+        # Old tasks may have only a cached carousel. Exclude other groups' SKUs.
+        from ..domain.materials import image_id
+        import re
+        snap = job["snapshot"]
+        excluded = {image_id(u) for u in snap.get("spec_images", {}).values() if u}
+        for url in snap.get("gallery", []):
+            key = snap.get("gallery_cache", {}).get(url, "")
+            if image_id(url) in excluded or not re.fullmatch("[0-9a-f]{64}", key):
+                continue
+            path = root / "gallery" / (key + ".png")
+            if path.is_file():
+                assets.append(dict(spec="", path=str(path), url=url, role="宣传图"))
+                break
+    return dict(job, materials=assets)
+
+
 def draft_materials(job, root):
     from ..domain.materials import select
     import re

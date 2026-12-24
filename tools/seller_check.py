@@ -74,7 +74,7 @@ def check(root,pw):
     snap=dict(title="样品",specs=names,offers={name:dict(stock="12",price="5") for name in names})
     parent=dict(id="p",url=source,step=0,source="123",snapshot=snap,title="样品",auto=True)
     jobs.add(parent)
-    for i,subset in enumerate([names[:2],names[2:]]):
+    for i,subset in enumerate([names[:2],names[2:],names[:2]]):
         rows=[]
         assets=[]
         for name in subset:
@@ -83,6 +83,8 @@ def check(root,pw):
             Image.new("RGB",(100,100),["yellow","green","red"][ix]).save(file)
             assets.append(dict(spec=name,path=str(file)))
             rows.append(dict(spec=name,stock="12",sale=1290+ix*100))
+        if i==2:
+            assets[1]["path"]=str(gallery/("f"*64+".png"))
         from xianyubao.domain.copy import pricing
         child=dict(parent,id=f"p-{i}",step=10,parent="p",members=rows,materials=assets,
                    shop="样品店",variant="、".join(subset),sku="",terms="单件",
@@ -97,20 +99,31 @@ def check(root,pw):
     win.tasks.progress.buttons[4].click()
     panel=win.tasks.progress.seller
     assert panel.table.rowCount()==2 and panel.axis.currentText()=="颜色"
+    panel.load(agent.find("p-2"),jobs.all())
+    assert not panel.axis.isEnabled() and panel.axis.currentText()=="无规格"
+    assert "¥12.9" in panel.note.text() and "整条" in panel.stock_label.text()
+    panel.load(agent.find("p-0"),jobs.all())
     requests=[]
     win.tasks.send=requests.append
     from PySide6.QtWidgets import QMessageBox
     with patch.object(QMessageBox,"question",return_value=QMessageBox.Yes):
         panel.all.click()
     req,=requests
-    assert len(req["versions"])==2 and req["stock"]==8
+    assert len(req["versions"])==3 and req["stock"]==8
+    assert req["singles"]=={"p-2":"12.9"}
     with patch.object(b,"open",wraps=b.open) as opened:
         prepare_forms(agent,req)
-        assert [c.args[0] for c in opened.call_args_list]==[URL,URL]
+        assert [c.args[0] for c in opened.call_args_list]==[URL,URL,URL]
     assert all(agent.find(k)["seller"]["status"]=="已填写" for k in req["versions"])
     for k in req["versions"]:
         p=b.pages["seller:"+k]
         assert p.url==URL and not p.evaluate("!!window.published")
+    bare=b.pages["seller:p-2"]
+    assert bare.locator("#spec").is_hidden() and not bare.locator("tr").count()
+    assert bare.locator("#single input").first.input_value()=="12.9"
+    assert bare.locator("#single input").last.input_value()=="8"
+    assert "绿色" in bare.locator("#copy").inner_text()
+    assert agent.find("p-2")["seller"]["missing"]
     p=b.pages["seller:p-0"]
     assert p.locator('tr input[placeholder="0"]').evaluate_all("els=>els.map(e=>e.value)")==["8","8"]
     assert p.locator("tr").first.locator("input").first.input_value()=="13.9"
@@ -164,7 +177,7 @@ def check(root,pw):
     win.close()
     jobs.db.close()
     chromium.close()
-    print("OK: two forms, reverse order, SKU photos, single, duplicate protection, zero submits")
+    print("OK: three forms including missing SKU image, reverse order, SKU photos, single, duplicate protection, zero submits")
 
 
 if __name__=="__main__":

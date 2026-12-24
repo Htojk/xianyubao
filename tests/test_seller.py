@@ -38,11 +38,52 @@ class Seller(TestCase):
         self.j["snapshot"]["dimensions"]["绿色 / 25g"][0][1]="升级款"
         self.assertEqual(len(set(options(self.j)[1])),2)
 
+    def test_missing_spec_uses_one_listing(self):
+        self.j["materials"].pop()
+        self.j["materials"].append(dict(spec="",path="poster"))
+        self.j["members"].reverse()
+        self.j["draft"]="商品\n需求\n用途\n\n卖点\n\n"+pricing(self.j)+"\n\n留言"
+        data=plan(self.j,axis="颜色")
+        self.assertEqual(data["axis"],"")
+        self.assertEqual(data["photos"],["poster","1"])
+        self.assertEqual(len(data["rows"]),1)
+        self.assertEqual(data["rows"][0]["price"],"13.9")
+        self.assertEqual(data["rows"][0]["stock"],"8")
+        self.assertEqual(data["body"],self.j["draft"])
+        self.assertEqual(len(self.j["members"]),2)
+        self.j["materials"][0].pop("path")
+        self.assertEqual(plan(self.j)["photos"],["poster"])
+        self.j["materials"].pop()
+        with self.assertRaisesRegex(ValueError,"主图"):
+            plan(self.j)
+
+    def test_single_missing_photo_uses_cached_promo_only(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from xianyubao.adapters.photos import cached_job
+        from xianyubao.adapters.seller import validate_files
+        self.j["members"].pop()
+        self.j["materials"]=[dict(spec="黄色 / 25g")]
+        self.j["draft"]="商品\n需求\n用途\n\n卖点\n\n"+pricing(self.j)+"\n\n留言"
+        other=self.j["snapshot"]["spec_images"]["绿色 / 25g"]
+        promo="https://img.example/promo.png"
+        self.j["snapshot"].update(gallery=[other,promo],gallery_cache={other:"a"*64,promo:"b"*64})
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            (root/"gallery").mkdir()
+            for key in ("a","b"):
+                (root/"gallery"/(key*64+".png")).touch()
+            data=plan(cached_job(self.j,root))
+            validate_files(data,root)
+            self.assertEqual(data["photos"],[str(root/"gallery"/("b"*64+".png"))])
+            self.assertTrue(data["missing"])
+            self.assertEqual(len(self.j["materials"]),1)
+
     def test_guards(self):
-        for change in ("image","stock","price","url","draft"):
+        for change in ("duplicate","stock","price","url","draft"):
             j=deepcopy(self.j)
-            if change=="image":
-                j["materials"].pop()
+            if change=="duplicate":
+                j["materials"].append(j["materials"][0])
             elif change=="stock":
                 j["members"][0]["stock"]="0"
             elif change=="price":
