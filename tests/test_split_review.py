@@ -66,9 +66,9 @@ class Cluster(TestCase):
 
     def test_mixed(self):
         model = Mock(cfg={"model":"fixture"})
-        model.ask.return_value = dict(name="玩具", items=[dict(id=i,group="积木") for i in range(3)])
+        model.ask.return_value = dict(name="玩具", items=[dict(id=i,group=g) for i,g in enumerate(["六件礼盒","九件礼盒","积木"])])
         snap = dict(title="玩具",specs=["礼盒六件套","礼盒九件套","木制积木"])
-        self.assertEqual([r["group"] for r in classify(snap,model)["proposal"]],["礼盒六件套","礼盒九件套","积木"])
+        self.assertEqual([r["group"] for r in classify(snap,model)["proposal"]],["六件礼盒","九件礼盒","积木"])
         self.assertEqual(set(model.ask.call_args.args[1]), {"title","specs"})
         model.ask.return_value["items"][1]["id"] = 0
         self.assertIn("回退",classify(snap,model)["origin"])

@@ -13,6 +13,8 @@ def clean(value,limit=64):
 
 SPLIT_PROMPT = (
     '你是电商选品员。结合货源标题判断商品主体，把规格聚类为可独立发布的售卖链接。'
+    '你负责最终分组。rule_hints 是本地规则按编号给出的可选线索，空串表示疑似配件，可能误判。'
+    '请独立判断，可合并、拆分、改名或恢复误排的行。优先按买家选购同一商品的逻辑分组。'
     '通读全部规格，先横向比较哪些字段相同、哪些变化，再给每一行分组。dimensions 记录编号对应的维度名和值，'
     'equal_price_ids 每个数组表示同价行，缺失表示未知或无同价项。价格相同只是辅助证据，不能据此合并不同商品。'
     '先判断颜色栏是否混入了型号、功能、容量或套装。若主体和包装内容相同，仅色名、色号、木纹色或配色不同，'
@@ -26,6 +28,7 @@ SPLIT_PROMPT = (
     '不确定时保留规格供人工判断。不要补造商品属性。'
     '同时给出整体策略 mode。存在明确系列或同款多规格时用 category。'
     '没有可辨识的类别特征时用 unclear。各款明显独立、主要区别是外形或图案时用 independent。'
+    '混有明确系列的情况用 category。组名不能是“已排除”，不要使用“全部”这类含糊名称。'
     '后两种由程序将保留款按原顺序每8款组合，模型不要自行编号分批，排除项仍返回空组名。'
     '标注每行与同组候选相比的差异 difference，纯配色用 color，实质产品不同用 product，其他用 other。'
     '按输入顺序保留所有编号，只返回 {"name":"简短商品名","mode":"category","items":[{"id":0,"group":"组名","difference":"color"}]}。'
@@ -51,7 +54,7 @@ def classify(snap, model=None):
     grouped=any(keys) or any(weak)
     names=[key if key is not None else hint or (spec[:64] if grouped and spec else title)
            for key,hint,spec in zip(keys,weak,specs)]
-    source="本地规则" + (" · 同款多色" if colors else "")
+    source="本地规则（模型未启用）" + (" · 同款多色" if colors else "")
     pool=batch_indices(specs,keys,weak)
     batch=len(pool)>8 and not any(keys[i] for i in pool)
     if len(pool)>8 and not batch:
@@ -65,39 +68,33 @@ def classify(snap, model=None):
             facts["dimensions"]=dimensions
         if equal_prices:
             facts["equal_price_ids"]=equal_prices
+        hints={i:key for i,key in enumerate(keys) if key is not None and key!=specs[i]}
+        if hints:
+            facts["rule_hints"]=hints
         result=model.ask(SPLIT_PROMPT,facts) if model is not None and specs else None
         if result is not None:
             items=result["items"]
             if len(items)!=len(specs) or any(type(r["id"]) is not int or r["id"]!=i for i,r in enumerate(items)):
                 raise ValueError
             suggestions=[clean(r["group"]) if r["group"]!="" else "" for r in items]
-            # The model can correct weak prefixes and heuristic stems, including
-            # rows that had a nonempty rule suggestion. Preserve explicit packs.
-            # A mislabeled color axis can actually list different products.
-            # Accept explicit semantic corrections for the whole affected bucket.
-            corrections={colors[i] for i,r in enumerate(items)
-                         if i in colors and i in dimensions and r.get("difference")=="product" and suggestions[i]}
-            revised=[]
-            for i,(key,suggestion) in enumerate(zip(keys,suggestions)):
-                if i in colors and key and colors[i] in corrections and suggestion and not package_key(normalize(specs[i])):
-                    revised.append(suggestion)
-                elif i in colors or key=="" or (key and package_key(normalize(specs[i]))):
-                    revised.append(key)
-                else:
-                    revised.append(suggestion)
-            if not any(revised):
+            if not any(suggestions) or {"已排除","全部"}.intersection(suggestions):
                 raise ValueError
             mode=result.get("mode","category")
             if mode not in ("category","unclear","independent"):
                 raise ValueError
-            title=clean(result["name"])
+            model_title=clean(result["name"])
+            source="模型主导 · "+model.cfg["model"]
+            title=model_title
+            names=suggestions
             batch=mode!="category"
             if batch:
+                # Only batch unresolved styles. Keep clear series in mixed offers.
                 pool=batch_indices(specs,keys,[None]*len(keys))
-            names=revised
-            source=("规则 + 模型 · " if grouped else "模型建议 · ")+model.cfg["model"] + (" · 同款多色" if colors and not corrections else "")
+                pending=set(pool)
+                names=[name if i in pending or not name else keys[i] or name
+                       for i,name in enumerate(suggestions)]
     except (ValueError,TypeError,KeyError,IndexError,AttributeError):
-        source="模型结果无效，已回退到本地规则"
+        source="模型不可用或结果无效，已回退到本地规则"
     if batch:
         keep=[i for i in pool if names[i]]
         reserved={name for i,name in enumerate(names) if i not in keep}

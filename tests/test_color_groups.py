@@ -24,7 +24,7 @@ class Colors(TestCase):
     def test_old_snapshot_and_model_failure(self):
         colors="白色 黑色 浅橡木 象牙白 胡桃木 柚木 山毛榉 黄枫".split()
         snap=offer(colors,["25g/支，送工具+手套"],False)
-        m=simulate(colors)
+        m=simulate(["修补膏"]*len(colors))
         for model in (None,m):
             result=classify(snap,model)
             self.assertEqual(len(groups(result["proposal"],snap["specs"])),1)
@@ -39,7 +39,7 @@ class Colors(TestCase):
     def test_palette_over_eight_keeps_capacity(self):
         colors="海盐 晨雾 秋水 冬雪 暮光 流沙 奶茶 天空 夕阳 云朵".split()
         snap=offer(colors,["100ml","250ml"])
-        m=simulate(["全部"]*20)
+        m=simulate(["任意款"]*20)
         m.ask.return_value["mode"]="independent"
         result=classify(snap,m)
         self.assertEqual(m.ask.call_args.args[1]["dimensions"][0][0],["颜色","海盐"])

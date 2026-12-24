@@ -25,8 +25,8 @@ class Batches(TestCase):
         model=Mock(cfg={"model":"test"})
         specs.extend(["竹盒六件套难度一","竹盒六件套难度二","配件"])
         model.ask.return_value=dict(name="玩具",mode="independent",
-            items=[dict(id=i,group=s) for i,s in enumerate(specs)])
+            items=[dict(id=i,group="" if s=="配件" else s) for i,s in enumerate(specs)])
         output=groups(classify(snap,model)["proposal"],specs)
         self.assertEqual([len(v) for v in output.values()],[8,8,1,2])
         self.assertEqual(len(output["竹盒六件套"]),2)
-        self.assertEqual(set(model.ask.call_args.args[1]),{"title","specs","equal_price_ids"})
+        self.assertEqual(set(model.ask.call_args.args[1]),{"title","specs","equal_price_ids","rule_hints"})
