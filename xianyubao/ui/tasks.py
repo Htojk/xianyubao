@@ -61,9 +61,11 @@ class Tasks(QWidget):
         self.login = QPushButton("登录 1688")
         self.login.clicked.connect(lambda: self.send({"action": "login1688"}))
         self.refresh = QPushButton("刷新队列")
+        self.recapture = QPushButton("重新采集")
+        self.recapture.clicked.connect(self.collect_again)
         self.extra = QPushButton("打开商品")
         self.ok = QPushButton("确认并继续")
-        for b in (self.refresh, self.login, self.extra, self.ok):
+        for b in (self.refresh, self.login, self.recapture, self.extra, self.ok):
             buttons.addWidget(b)
         right.addLayout(buttons)
         self.progress=Progress(self,pane)
@@ -167,6 +169,7 @@ class Tasks(QWidget):
             self.copy_key=None
         self.progress.update_view(j)
         n = j.get("step")
+        self.recapture.setVisible(bool(n==5 and j.get("auto")))
         if self.editing:
             self.drafts[self.editing]=(self.split_review.values(),self.split_review.shop.text())
             self.editing=None
@@ -353,6 +356,14 @@ class Tasks(QWidget):
             self.editor.setReadOnly(True)
         elif n in (2,3,4):
             self.hint.setText("如需登录或认证，请在专用浏览器完成后恢复自动处理。")
+
+    def collect_again(self):
+        from PySide6.QtWidgets import QMessageBox
+        j = self.current()
+        if j.get("step")==5 and QMessageBox.question(
+                self,"重新采集","重新读取商品并分组？成功后将替换当前规格、手动分组及采购条件。",
+                QMessageBox.Yes | QMessageBox.No,QMessageBox.No)==QMessageBox.Yes:
+            self.send(dict(id=j["id"],rev=j["rev"],action="recapture"))
 
     def submit(self, confirm):
         j = self.current()

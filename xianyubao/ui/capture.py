@@ -97,7 +97,7 @@ class CaptureView(QWidget):
         self.links = snap.get("spec_images", {})
         shop = job.get("shop") or snap.get("shop")
         minimum = next((s for s in snap.get("evidence", []) if re.fullmatch(r"\d+\s*.起批", s)), "")
-        self.meta.setText("   ·   ".join(filter(None, [shop, minimum, f"{len(self.specs)} 个规格",
+        self.meta.setText("   ·   ".join(filter(None, [shop, minimum, snap.get("layout"), f"{len(self.specs)} 个规格",
                             f"{len(self.links)} 条图片链接"])))
         self.paths = spec_paths(snap)
         self.preview.path = ""

@@ -50,6 +50,23 @@ class Automatic(TestCase):
         self.form.assert_not_called()
         self.submit.assert_not_called()
 
+    def test_recapture(self):
+        a=self.agent
+        a.run("p")
+        old=a.find("p")
+        req=dict(action="recapture",rev=old["rev"])
+        self.collect.side_effect=ValueError("请登录")
+        with self.assertRaisesRegex(ValueError,"请登录"):
+            a.run("p",req)
+        self.assertEqual(a.find("p"),old)
+        self.collect.side_effect=None
+        self.collect.return_value=dict(self.snap,specs=["白 / 25g","黑 / 25g"])
+        a.run("p",req)
+        new=a.find("p")
+        self.assertEqual(new["step"],5)
+        self.assertEqual(new["snapshot"],self.collect.return_value)
+        self.assertEqual([r["spec"] for r in new["proposal"]],new["snapshot"]["specs"])
+
     def test_regroup(self):
         self.agent.run("p")
         parent=self.agent.find("p")

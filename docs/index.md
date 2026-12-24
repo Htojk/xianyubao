@@ -5,6 +5,7 @@
 | 人工审核版状态与限制 | [MVP 记录](MVP.md) |
 | 接手项目、源码位置、运行和测试 | [开发手册](development.md#接手与定位) · [代码入口](architecture.md#代码入口) · [离线回归](development.md#离线回归) |
 | 登录、编译 EXE、安装包路径和交接 | [人工认证](development.md#登录与人工认证) · [Windows 打包](development.md#windows-打包) · [提交与交接](development.md#提交与交接) |
+| 1688 商品采集、新页面布局 | [布局适配与回归](architecture.md#092-商品采集布局适配) |
 | 新品类分组、模型提示词、拆分确认 | [规格拆分策略](grouping.md) |
 | 商品文案提示词、分组卖点和复核 | [文案生成与编辑](architecture.md#091-三种文案风格) |
 | 修改模块、依赖或流程 | [架构地图](architecture.md) |

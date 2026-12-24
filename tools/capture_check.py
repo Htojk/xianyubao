@@ -43,6 +43,7 @@ def check(root, ctx):
     b.ctx = ctx
     b.open(url).wait_for_load_state("load")
     snap = collect(b, url)
+    assert snap["layout"]=="单层列表"
     assert snap["title"] == "竹制智力玩具"
     assert snap["display_price"] == "¥2.50~¥5.00"
     assert len(snap["thumbnails"]) == 4
@@ -62,6 +63,64 @@ def check(root, ctx):
     view.load(dict(snapshot=dict(title="旧任务", specs=["红"])))
     assert view.table.item(0, 3).text() == "—"
     assert len(requests) == 5
+    page = b.pages[url]
+    page.set_content("""<title>木器修补膏</title><div>1瓶起批</div><div>运费¥3.5起</div>
+    <div class="module-od-sku-selection">
+      <div class="transverse-filter">
+        <button class="sku-filter-button active"><img src="https://img.example.org/white.png">
+          <span class="label-name">白色</span></button>
+        <button class="sku-filter-button"><img src="https://img.example.org/teak.png">
+          <span class="label-name">柚木</span></button>
+      </div>
+      <div class="expand-view-item"><span class="item-label">25g/支</span>
+        <span class="item-price-stock">¥4.5</span><span class="item-price-stock">库存10000瓶</span></div>
+    </div>
+    <script>
+    document.querySelectorAll('button')[1].onclick = function(){
+      document.querySelector('.active').classList.remove('active')
+      this.classList.add('active')
+      setTimeout(()=>{
+        const row=document.querySelector('.expand-view-item')
+        row.children[1].innerText='¥5'
+        row.children[2].innerText='库存9984瓶'
+        const extra=row.cloneNode(true)
+        extra.children[0].innerText='50g/支'
+        extra.children[1].innerText='¥8'
+        row.after(extra)
+      },750)
+    }
+    </script>""")
+    dual=collect(b,url)
+    assert dual["layout"]=="双层联动"
+    assert dual["specs"]==["白色 / 25g/支","柚木 / 25g/支","柚木 / 50g/支"]
+    assert [v["price"] for v in dual["offers"].values()]==["4.5","5","8"]
+    assert dual["offers"]["柚木 / 25g/支"]["stock"]=="9984"
+    assert all(v["minimum"]=="1" and not v["shipping"] for v in dual["offers"].values())
+    assert dual["spec_images"]["白色 / 25g/支"].endswith("white.png")
+    assert dual["spec_images"]["柚木 / 50g/支"].endswith("teak.png")
+    from xianyubao.adapters.source import details, snapshot
+    def parse(html):
+        page.set_content(html)
+        return details(page, snapshot("测试",page.inner_text("body"),[]),b,url)
+    generic=parse("""<table class="sku-table"><tr data-sku-id="123">
+        <td>大号</td><td class="price">¥12</td></tr></table>""")
+    assert generic["layout"]=="通用规格表" and generic["offers"]["大号"]["price"]=="12"
+    options=parse("""<div class="module-od-sku-selection"><div class="transverse-filter">
+        <button class="sku-filter-button"><span class="label-name">蓝色</span></button>
+        <button class="sku-filter-button"><span class="label-name">黄色</span></button>
+        </div></div>""")
+    assert options["layout"]=="规格按钮" and options["specs"]==["蓝色","黄色"]
+    assert not options["offers"]["蓝色"]["price"]
+    plain=parse("<div>规格</div><div>大号、迷你</div>")
+    assert plain["layout"]=="规格文本" and plain["specs"]==["大号","迷你"]
+    try:
+        parse("<div>陌生页面</div>")
+    except ValueError as exc:
+        assert "未识别" in str(exc)
+    else:
+        raise AssertionError("unknown layout reported as successful")
+    print("OK: generic table, options, text, unknown layout")
+    print("OK: color and packaging, asynchronous rows, bottle units")
     print("OK: collection, thumbnails, price isolation, clipboard, legacy snapshot")
 
 

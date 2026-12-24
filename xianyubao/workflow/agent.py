@@ -87,6 +87,11 @@ class Agent:
             if list(revised["products"])!=[job["title"]]:
                 raise ValueError("复核时不能更改分组")
             job=self.save(job,9,snapshot=latest,**revised["products"][job["title"]])
+        recapture = req.get("action")=="recapture"
+        if recapture:
+            if job["step"]!=5 or job.get("parent"):
+                raise ValueError("仅待拆分的货源可重新采集")
+            job=dict(job,step=2)
         if job["step"]==5:
             if req.get("action")=="regroup":
                 rows=req["rows"]
@@ -134,9 +139,13 @@ class Agent:
                         b.action(lambda:p.reload(wait_until="domcontentloaded"))
                 p.wait_for_timeout(2000)
                 b.session(j["url"],True)
-                return self.save(j,3)
+                return dict(j,step=3) if recapture else self.save(j,3)
             if n==3:
                 snap=collect(b,j["url"])
+                if recapture:
+                    if not any(snap["specs"]):
+                        raise ValueError("未识别到规格，保留原采集结果")
+                    return dict(j,step=4,snapshot=snap)
                 return self.save(j,4,snapshot=snap)
             if n==4:
                 return self.save(j,5,**classify(j["snapshot"],self.model))
@@ -239,6 +248,8 @@ class Agent:
             if current["step"] in (0,19):
                 return
             message=str(exc) if isinstance(exc,ValueError) else f"{type(exc).__name__}，请检查页面后继续"
+            if recapture:
+                raise ValueError(message) from exc
             current.update(auto=True,error=message)
             if current["step"]==3:
                 current["step"]=2
