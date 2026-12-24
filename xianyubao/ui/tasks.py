@@ -462,7 +462,7 @@ class Tasks(QWidget):
                 self.model_notice.emit(result["message"])
                 continue
             self.unlock(result["message"])
-            if result["message"] and self.request!="seller_fill":
+            if result["message"] and self.request not in ("seller_fill","auto","rewrite","split","save_draft"):
                 continue
             key = self.current().get("id")
             if self.follow:
@@ -478,7 +478,10 @@ class Tasks(QWidget):
             self.search.clear()
             self.archived=result.get("archived",[])
             self.rebuild(result["jobs"],key)
-            if self.request in ("seller_fill","seller_reset") and self.current().get("step")==10:
+            if result["message"]:
+                self.info.setText(result["message"])
+            saved=self.request=="save_draft" and not result["message"] and self.follow
+            if (saved or self.request in ("seller_fill","seller_reset")) and self.current().get("step")==10 and self.progress.buttons[4].isEnabled():
                 self.progress.inspect(4)
                 if result["message"]:
                     self.progress.seller.note.setText(result["message"])

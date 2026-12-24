@@ -44,6 +44,7 @@ class Automatic(TestCase):
         a.run(j["id"],dict(rev=j["rev"],action="save_draft",text=text))
         j=a.find(j["id"])
         self.assertEqual(j["draft"],text)
+        self.assertEqual(j["error"],"")
         a.run(j["id"],dict(rev=j["rev"],action="publish",confirm=True))
         self.assertEqual(a.find(j["id"])["step"],10)
         self.b.open.assert_not_called()

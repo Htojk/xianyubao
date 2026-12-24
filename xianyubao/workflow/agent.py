@@ -77,6 +77,7 @@ class Agent:
                 raise ValueError("已有工作台表单，请先在发布确认中解除填写记录")
             if req.get("action")=="save_draft":
                 self.save(job,10,draft=review(job,req["text"]),writer="已手动保存")
+                return
             elif req.get("action")=="rewrite":
                 job=self.save(recover_estimates(job),9)
             else:
@@ -167,7 +168,10 @@ class Agent:
                 return self.save(j,9,images=paths)
             if n==9:
                 text,how=draft(j,self.model)
-                return self.save(j,10 if DRAFT_ONLY else 11,draft=text,writer=how)
+                saved=self.save(j,10 if DRAFT_ONLY else 11,draft=text,writer=how)
+                if DRAFT_ONLY:
+                    self.progress(saved["id"],10)
+                return saved
             if n==11:
                 p=b.open(j["url"])
                 p.wait_for_timeout(2000)
