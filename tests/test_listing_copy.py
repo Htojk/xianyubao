@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from PySide6.QtWidgets import QApplication
 
-from xianyubao.domain.copy import compose, pricing, review
+from xianyubao.domain.copy import assemble, compose, old_pricing, pricing, review
 from xianyubao.domain.sale import draft
 from xianyubao.domain.listing_copy import STYLES
 from xianyubao.ui.shell import Desktop
@@ -86,6 +86,30 @@ class CopyTests(TestCase):
         self.assertIn("待核价",text)
         self.assertEqual(len(text.split("\n\n")),4)
 
+    def test_short_copy_and_old_estimates(self):
+        job=product()
+        job["members"]=[dict(spec=f"色号{i} / 100ml，送刷子",sale=1390,estimated=True)
+                        for i in range(8)]
+        text=assemble(job,("商品标题"*12,"需求"*40,"用法"*50,"卖点"*80,"提醒"*45))
+        self.assertLess(len(text),350)
+        self.assertEqual(text.count("13.9元"),1)
+        self.assertNotIn("预估",text)
+        for i in range(8):
+            self.assertIn(f"色号{i}",text)
+        job["draft"]=text.replace(pricing(job),old_pricing(job))
+        self.assertEqual(review(job,job["draft"]),text)
+        with self.assertRaises(ValueError):
+            review(job,text+"补"*350)
+
+    def test_multiple_prices(self):
+        job=product()
+        job["members"]=[dict(spec=f"款式{i} / 礼盒装",sale=1090+i*100,estimated=True)
+                        for i in range(12)]
+        text=compose(job)
+        self.assertLess(len(text),350)
+        for i in range(12):
+            self.assertIn(f"款式{i} {10+i}.9元",text)
+
     def test_edit_switch_save(self):
         app=QApplication.instance() or QApplication([])
         win=Desktop(load=False)
@@ -111,6 +135,9 @@ class CopyTests(TestCase):
         self.assertEqual(sent[0]["action"],"save_draft")
         self.assertEqual(review(product(),sent[0]["text"]),w.preview.toPlainText())
         self.assertEqual(w.preview.toPlainText().count("16.9元"),2)
+        w.fields[1].setPlainText("长"*350)
+        self.assertFalse(w.copy.isEnabled())
+        self.assertIn("超出",w.price_info.text())
         w.fields[1].clear()
         t.submit(True)
         self.assertEqual(len(sent),1)

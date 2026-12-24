@@ -19,7 +19,8 @@ STYLES = {
 }
 
 BASE_PROMPT = """为当前组写一条闲鱼商品文案。source 只用于识别商品品类，title 是分组名，不是成品标题。
-只用 title 和 specs 支持的细节。先想清楚买家为什么需要它，商品如何满足需要，再谈选款。
+六个字段合计尽量控制在120字内，标题不超过28字，其余每项一句，避免重复列举规格或附件。
+不得写价格、预估、约价或成本，售价由程序统一填入。只用 title 和 specs 支持的细节。先想清楚买家为什么需要它，商品如何满足需要，再谈选款。
 headline 是独立商品标题，开头写可搜索的具体品名，再写本组可验证的特点和用途。看这一行就知道卖什么。
 不要单独写组名、包装、件数、款号、营销词，也不要出现内部组号。标题示意：鲁班锁六件套｜动手拆解与复原，经典礼盒装。
 need 写实际使用场景中的需求或痛点，solution 写产品如何满足，二者都禁止讨论选规格、比价和下单。
@@ -37,7 +38,7 @@ def choose_style():
     return choice(tuple(STYLES))
 
 
-KINDS = ("鲁班锁","孔明锁","九连环","七巧板","华容道","印泥","毛笔","象棋","围棋","风筝",
+KINDS = ("木器修补膏","修补膏","鲁班锁","孔明锁","九连环","七巧板","华容道","印泥","毛笔","象棋","围棋","风筝",
          "折扇","灯笼","中国结","算盘","摆件","书签","笔记本","收纳盒","保温杯","水杯","茶杯",
          "杯子","卫衣","中性笔","宣纸","印章","香囊","竹笛","古琴","团扇","麻将","剪纸","拼图")
 
@@ -52,7 +53,7 @@ def compact(text):
 
 
 def product_name(facts):
-    group = compact(facts["title"])
+    group = re.split(r"[,， ](?:赠|送|含赠品)",compact(facts["title"]),maxsplit=1)[0]
     if re.search(r"第\d+组",facts["title"]):
         group = " ".join(filter(None,(group, compact(facts["specs"][0])+"等")))
     kind = category(facts)
@@ -66,7 +67,7 @@ def product_name(facts):
 
 
 FORBIDDEN = re.compile(
-    r"[￥¥$]|元|块钱|售价|报价|到手价|标价|特价|低价|包邮|免邮|保真|正品|全新|保证|无瑕疵|清仓|搬家|闲置|亏本|原价|"
+    r"预估|估价|约价|预计售价|参考价|[￥¥$]|元|块钱|售价|报价|到手价|标价|特价|低价|包邮|免邮|保真|正品|全新|保证|无瑕疵|清仓|搬家|闲置|亏本|原价|"
     r"发货|退换|售后|限量|最低价|库存|工厂直销|厂家直销|闭店|无毒|绝对安全|提升智力|"
     r"治疗|安神|助眠|https?://|www\.|微信|加微|省钱|[*#\x60]|(?:卖点|标题|规格|价格)[：:]")
 FEATURE = re.compile(NUMBER + r"(?:件套|件装|个装|厘米|毫米|cm|岁|年级)|难度" + NUMBER
@@ -108,6 +109,10 @@ def model_fields(result, facts):
 
 # Each pair describes a need and an action. Selection advice belongs in paragraph two.
 OPENINGS = {
+    "修补": (
+        ("搬动家具时不小心磕出一道印子。","小面积的划痕可以用修补膏局部补色。"),
+        ("家具上的划痕太显眼？","选接近原色的修补膏，只处理有划痕的地方。"),
+        ("想让修补处和周围颜色更接近。","先在不显眼处试色，再少量补到划痕处。")),
     "解锁": (
         ("晚饭后想和家人一起玩一会儿，又不想各自盯着手机。","拿一把锁放在桌上，一个人找松动的地方，另一个人试着把它拼回去。"),
         ("玩具拆开一次就没意思了？","解开只是上半场，把散开的零件按原样装回去，还得再动一回脑筋。"),
@@ -146,7 +151,7 @@ OPENINGS = {
         ("喜欢把零散的形状一点点拼成完整图案？","拿起一块换几个方向，比对边缘，找到刚好合上的位置。")),
 }
 
-FAMILIES = {"鲁班锁":"解锁","孔明锁":"解锁","九连环":"解锁","象棋":"棋类","围棋":"棋类",
+FAMILIES = {"木器修补膏":"修补","鲁班锁":"解锁","孔明锁":"解锁","九连环":"解锁","象棋":"棋类","围棋":"棋类",
             "宣纸":"文房","毛笔":"文房","收纳盒":"收纳","灯笼":"摆设","摆件":"摆设","中国结":"摆设",
             "七巧板":"拼图"}
 
@@ -185,12 +190,13 @@ def local_fields(facts,style):
     if detail and detail not in title:
         title += "｜"+detail
 
+    group = re.split(r"[,， ](?:赠|送|含赠品)",group,maxsplit=1)[0]
     if family not in OPENINGS and aids:
         family = "随身" if "收纳袋" in aids else "入门"
     if family in OPENINGS:
         need,solution = OPENINGS[family][tuple(STYLES).index(style)]
     else:
-        name = kind or product_name(facts)
+        name = kind or compact(facts["source"])[:12] or group[:12]
         need,solution = (
                 (f"日常要用到{name}，临时找起来总有些麻烦。",f"可以把这款{group}备在常用的地方，需要时随手拿取。"),
                 (f"手边正缺一件{name}，想把常用的东西配齐？",f"这款{group}可以考虑，和手边的物件搭配使用。"),
@@ -209,6 +215,10 @@ def local_fields(facts,style):
         selling = f"{first}。可以记下每一步拆解的顺序，隔一会儿再试着独立复原。"
     elif family=="印泥" and sizes:
         selling = f"{group}标出了尺寸，盖章时可以给印面四周留些余量，边角也有地方蘸色。"
+    elif many and " / " in first and all(s.partition(" / ")[2]==first.partition(" / ")[2] for s in specs):
+        common=first.partition(" / ")[2]
+        extra = re.split(r"[,， ](?=赠|送|含赠品)",common,maxsplit=1)
+        selling = extra[-1]+"。"
     elif many:
         selling = f"{group}有{len(specs)}款可选，包括{first}和{last}，各款单独计价。"
     else:
@@ -218,7 +228,7 @@ def local_fields(facts,style):
     elif many and sizes and len(sizes)>1:
         guide = "先量一下手边常用的尺寸，再对照下面的规格。"
     elif many:
-        guide = "看中哪一款，按下方的名称对照就好。"
+        guide = ""
     else:
         guide = ""
     note = "留言告诉我想要的款式和数量就行。" if many else "想确认这款的细节，可以留言问我。"

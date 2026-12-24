@@ -2,7 +2,7 @@ from .classify import groups
 from .freight import estimate, displayed
 from .cost import costs
 from .quotes import quote, sale_price
-from .copy import assemble, listing_facts
+from .copy import MAX_COPY, assemble, listing_facts, pricing
 from .listing_copy import BASE_PROMPT, STYLES, choose_style, local_fields, model_fields
 
 
@@ -75,7 +75,8 @@ def draft(job,model):
     style = choose_style()
     writer = "本地模板"
     try:
-        result=model.ask(BASE_PROMPT+style+"。"+STYLES[style],facts)
+        budget=min(150,MAX_COPY-len(pricing(job))-8)
+        result=model.ask(BASE_PROMPT+style+"。"+STYLES[style]+f"六个字段合计最多{budget}字。",facts)
         if result is not None:
             return assemble(job,model_fields(result,facts)), "模型草稿 · "+style
     except (ValueError,KeyError,TypeError,IndexError):

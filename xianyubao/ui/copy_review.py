@@ -2,7 +2,7 @@
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QPlainTextEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
-from ..domain.copy import pricing
+from ..domain.copy import MAX_COPY, old_pricing, pricing
 from ..domain.quotes import money
 
 
@@ -53,7 +53,7 @@ class CopyReview(QWidget):
     def load(self, job, edits=None):
         blocks = job["draft"].strip().split("\n\n")
         self.quote = pricing(job)
-        if len(blocks)!=4 or blocks[2] not in (self.quote,pricing(job,money)):
+        if len(blocks)!=4 or blocks[2] not in (self.quote,pricing(job,money),old_pricing(job),old_pricing(job,money)):
             return False
         self.original = (blocks[0], blocks[1], blocks[3])
         for field, text in zip(self.fields, edits if edits is not None else self.original):
@@ -72,10 +72,12 @@ class CopyReview(QWidget):
         text = self.text()
         self.preview.setPlainText(text)
         self.copy.setText("复制全文")
-        self.count.setText(f"全文预览  ·  {len(text)} 字")
+        self.count.setText(f"全文预览  ·  {len(text)} / {MAX_COPY} 字")
         empty = any(not item.strip() for item in self.values())
-        self.copy.setEnabled(not empty)
-        if empty:
+        self.copy.setEnabled(not empty and len(text)<=MAX_COPY)
+        if len(text)>MAX_COPY:
+            self.price_info.setText(f"超出 {len(text)-MAX_COPY} 字，请精简后复制或保存")
+        elif empty:
             self.price_info.setText("请补齐开场、卖点和交易提醒")
         else:
             self.price_info.setText("报价自动填入  ·  "+("修改未保存" if self.values()!=self.original else "只保存到本地"))

@@ -25,7 +25,7 @@ class Freight(TestCase):
             return split(job,[dict(row,**changes)],"店",draft_only=True)["products"]["商品"]
         preview=product()
         self.assertEqual(preview["costs"],{"1":800})
-        self.assertEqual(pricing(preview),"白色 预估13.9元")
+        self.assertEqual(pricing(preview),"白色 13.9元")
         with self.assertRaises(ValueError):
             split(job,[dict(row,shipping="3.5起")],"店")
         self.assertEqual(pricing(product(shipping="5")),"白色 14.9元")
