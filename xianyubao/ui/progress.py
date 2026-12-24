@@ -156,14 +156,18 @@ class Progress(QWidget):
         self.remove.setToolTip("发布结果尚未核实，请先核实后移除" if not self.remove.isEnabled() else "移除这条链接的整个任务")
         for i,b in enumerate(self.buttons):
             can_fill=i==4 and n==10 and j.get("auto") and j.get("parent") and j.get("members")
-            b.setEnabled(bool(j) and (i<=phase(n) or bool(can_fill)))
+            can_verify=i==5 and n==10 and j.get("seller") and not self.task.busy
+            b.setEnabled(bool(j) and (i<=phase(n) or bool(can_fill) or bool(can_verify)))
             b.setText(("✓ " if i<phase(n) or n==19 else "")+PHASES[i])
-        self.inspect(phase(n))
+        self.inspect(4 if n==10 and j.get("seller") else phase(n))
 
     def inspect(self,index):
         j=self.task.current()
         for i,b in enumerate(self.buttons):
             b.setChecked(i==index)
+        if index==5 and j.get("step")==10 and j.get("seller"):
+            self.seller.verify_result()
+            return
         history=index!=phase(j.get("step",2))
         if index==4 and j.get("step")==10 and j.get("members"):
             self.seller.load(j,self.rows)

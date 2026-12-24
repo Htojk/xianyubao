@@ -65,6 +65,22 @@ class Agent:
         req=req or {}
         if req and req.get("rev")!=job["rev"]:
             raise ValueError("任务已经变化，请刷新")
+        if DRAFT_ONLY and job.get("seller"):
+            if job["step"]==10 and req.get("action")=="seller_verify":
+                from ..domain.item import seller_matches
+                ids=set()
+                for page in self.browser.ctx.pages if self.browser.ctx else []:
+                    try:
+                        item=item_id(page.url)
+                    except ValueError:
+                        continue
+                    if seller_matches(job,self.browser.check(page,"goofish.com")):
+                        ids.add(item)
+                self.save(job,17,candidates=sorted(ids),account="",outcome="unknown")
+                return
+            if job["step"]==17 and req.get("action")=="seller_back":
+                self.save(job,10)
+                return
         if DRAFT_ONLY and job["step"]==10:
             if req.get("action")=="seller_reset":
                 page=self.browser.pages.get("seller:"+key)
@@ -234,12 +250,25 @@ class Agent:
                         continue
                 return self.save(j,17,candidates=ids)
             if n==17:
+                if j.get("seller"):
+                    account=req.get("account","").strip()
+                    if not account:
+                        raise ValueError("请填写闲鱼详情页显示的本人卖家昵称")
+                    j=dict(j,account=account)
                 item=item_id(req["text"])
+                if j.get("seller") and self.jobs.is_bound(item):
+                    raise ValueError("该闲鱼商品已绑定，请核对本组链接")
                 url="https://www.goofish.com/item?id="+item
                 page=b.open(url)
                 page.wait_for_timeout(1800)
                 if item_id(page.url)!=item:
                     raise ValueError("商品链接已变化")
+                if j.get("seller"):
+                    from playwright.sync_api import TimeoutError
+                    try:
+                        page.get_by_text(j["account"],exact=True).first.wait_for(timeout=6000)
+                    except TimeoutError:
+                        pass
                 confirm_item(j,b.check(page,"goofish.com"))
                 return self.save(j,18,item=item,listing=url,outcome="confirmed")
             if n==18 and j.get("outcome")=="confirmed":

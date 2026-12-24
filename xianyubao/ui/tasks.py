@@ -90,7 +90,7 @@ class Tasks(QWidget):
 
     def status(self,j):
         if j.get("step")==10 and j.get("seller"):
-            return j["seller"]["status"]+" · 未发布"
+            return j["seller"]["status"]+" · 待核验"
         if j.get("error"):
             return "需处理 · "+STEPS.get(j["step"],"")
         return STEPS.get(j["step"],"已绑定" if j["step"]==19 else "已拆分")
@@ -356,6 +356,15 @@ class Tasks(QWidget):
         elif n==17:
             self.ok.setText("核对并保存")
             self.hint.setText("发布结果不确定，请先人工查在售列表，核对账号和商品后粘贴本人商品链接。禁止重复发布。")
+            if j.get("seller"):
+                self.account.show()
+                self.account.setPlaceholderText("本人闲鱼昵称（与详情页卖家一致）")
+                self.account.setText(j.get("account",""))
+                self.extra.show()
+                self.extra.setText("返回发布确认")
+                self.ok.setText("核验并记录货源")
+                self.editor.setPlaceholderText("粘贴已发布商品的完整闲鱼链接或商品 ID")
+                self.hint.setText("在工作台手动发布后，核对本人昵称和商品链接。详情与本组文案一致时自动记录货源。")
         elif n==19:
             self.editor.setReadOnly(True)
         elif n in (2,3,4):
@@ -407,6 +416,8 @@ class Tasks(QWidget):
                 req.update(images=self.editor.toPlainText())
             if n==17:
                 req.update(text=self.editor.toPlainText())
+                if j.get("seller"):
+                    req.update(action="seller_check" if confirm else "seller_back",account=self.account.text())
             self.send(req)
             return
         if j:
@@ -462,7 +473,7 @@ class Tasks(QWidget):
                 self.model_notice.emit(result["message"])
                 continue
             self.unlock(result["message"])
-            if result["message"] and self.request not in ("seller_fill","seller_focus","seller_reset","seller_description","auto","rewrite","split","save_draft"):
+            if result["message"] and self.request not in ("seller_fill","seller_focus","seller_reset","seller_description","seller_verify","seller_check","auto","rewrite","split","save_draft"):
                 continue
             key = self.current().get("id")
             if self.follow:
@@ -481,7 +492,7 @@ class Tasks(QWidget):
             if result["message"]:
                 self.info.setText(result["message"])
             saved=self.request=="save_draft" and not result["message"] and self.follow
-            if (saved or self.request in ("seller_fill","seller_reset","seller_focus","seller_description")) and self.current().get("step")==10 and self.progress.buttons[4].isEnabled():
+            if (saved or self.request in ("seller_fill","seller_reset","seller_focus","seller_description","seller_verify")) and self.current().get("step")==10 and self.progress.buttons[4].isEnabled():
                 self.progress.inspect(4)
                 if result["message"]:
                     self.progress.seller.note.setText(result["message"])

@@ -137,6 +137,30 @@ def check(root,pw):
         raise AssertionError("manual edits overwritten")
     editor.fill("")
     repair_description(b,agent.find("p-0"))
+    # Test manual result confirmation with a local listing page. Never submit.
+    key="p-0"
+    win.tasks.rebuild(jobs.all(),key)
+    assert win.tasks.progress.buttons[5].isEnabled()
+    panel.verify.click()
+    agent.run(key,requests.pop())
+    job=agent.find(key)
+    assert job["step"]==17
+    win.tasks.rebuild(jobs.all(),key)
+    assert not win.tasks.account.isHidden()
+    link="https://www.goofish.com/item?id=456"
+    from html import escape
+    def detail(r):
+        r.fulfill(content_type="text/html; charset=utf-8",
+                  body="<div>测试卖家</div><pre>"+escape(job["draft"])+"</pre>")
+    b.ctx.route(link,detail)
+    win.tasks.account.setText("测试卖家")
+    win.tasks.editor.setPlainText(link)
+    win.tasks.ok.click()
+    agent.run(key,requests.pop())
+    final=agent.find(key)
+    assert final["step"]==19 and final["listing"]==link and jobs.is_bound("456"),final.get("error")
+    assert not p.evaluate("!!window.published")
+    print("OK: confirmed seller detail and saved mapping")
     win.close()
     jobs.db.close()
     chromium.close()

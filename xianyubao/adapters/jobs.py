@@ -56,6 +56,9 @@ class Jobs:
         finally:
             self.db.execute("DETACH DATABASE ingest")
 
+    def is_bound(self, item):
+        return self.db.execute("SELECT 1 FROM mappings WHERE item=?", (item,)).fetchone() is not None
+
     def save(self, data):
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")

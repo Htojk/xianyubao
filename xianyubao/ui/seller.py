@@ -60,7 +60,10 @@ class SellerReview(QWidget):
         self.all=QPushButton("填写全部待填商品")
         self.all.setObjectName("primary")
         self.all.clicked.connect(lambda:self.start(True))
-        for button in (self.reset,self.one,self.all):
+        self.verify=QPushButton("已在闲鱼发布，核验结果")
+        self.verify.setObjectName("primary")
+        self.verify.clicked.connect(self.verify_result)
+        for button in (self.reset,self.one,self.all,self.verify):
             actions.addWidget(button)
         layout.addLayout(actions)
 
@@ -92,6 +95,7 @@ class SellerReview(QWidget):
                     cell.setData(Qt.UserRole,path)
                 self.table.setItem(i,col,cell)
         self.repair.setVisible(bool(rec))
+        self.verify.setVisible(bool(rec))
         self.reset.setVisible(bool(rec))
         self.one.setText("查看闲鱼表单" if rec else "填写当前商品")
         self.all.setVisible(len(self.family)>1 and bool(self.pending))
@@ -103,6 +107,9 @@ class SellerReview(QWidget):
 
     def repair_description(self):
         self.task.send(dict(action="seller_description",id=self.job["id"],rev=self.job["rev"]))
+
+    def verify_result(self):
+        self.task.send(dict(action="seller_verify",id=self.job["id"],rev=self.job["rev"]))
 
     def open_one(self):
         if self.job.get("seller"):
