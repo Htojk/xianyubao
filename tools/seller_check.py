@@ -16,7 +16,7 @@ from xianyubao.workflow.agent import Agent
 from xianyubao.workflow.seller import prepare_forms
 
 HTML="""<style>[contenteditable]{white-space:pre-wrap}img{height:50px;width:50px}</style>
-<div class="ant-form-item">宝贝图片<input accept="image/png" type="file" multiple onchange="photos(this)"></div>
+<div class="ant-form-item">宝贝图片<span class="ant-upload-select"><img style="width:12px;height:12px" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></span><input accept="image/png" type="file" multiple onchange="photos(this)"></div>
 <div contenteditable="true" class="editor"></div>
 <button id="add" onclick="spec.hidden=false">添加规格类型</button>
 <div hidden id="spec">
@@ -32,7 +32,11 @@ function photos(el) {
  for(const file of el.files){
   const img=document.createElement('img')
   img.src=URL.createObjectURL(file)
+  img.style.width=img.style.height=el.closest('#values')?'26px':'96px'
   el.parentNode.appendChild(img)
+  const remove=img.cloneNode()
+  remove.style.width=remove.style.height='18px'
+  el.parentNode.appendChild(remove)
  }
 }
 function more(){

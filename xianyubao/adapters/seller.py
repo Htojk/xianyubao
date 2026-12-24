@@ -33,7 +33,7 @@ def wait_images(scope,count):
     scope.locator('img:visible,[style*="background-image"]:visible').nth(count-1).wait_for(timeout=25000)
     for _ in range(40):
         loaded=scope.locator('img:visible').evaluate_all(
-            "els=>els.filter(e=>e.complete && e.naturalWidth>=40 && e.naturalHeight>=40).length")
+            "els=>els.filter(e=>e.complete && e.offsetWidth>=24 && e.offsetHeight>=24 && e.naturalWidth>=40 && e.naturalHeight>=40 && !e.closest('.ant-upload-select')).length")
         if not loaded:
             loaded=scope.locator('[style*="background-image"]:visible').evaluate_all(
                 """els=>els.filter(e=>getComputedStyle(e).backgroundImage.startsWith('url(')).length""")
@@ -50,20 +50,24 @@ def fill(browser,page,data):
             check_page(browser,page)
             return fn()
         return browser.action(guarded)
+    page.seller_stage="检查卖家登录和空表"
     editor=page.locator(EDITOR)
     try:
         editor.wait_for(timeout=12000)
     except PlaywrightTimeout:
         raise ValueError("请在专用浏览器登录闲鱼专业工作台后重试") from None
     check_page(browser,page)
-    gallery=page.locator('.ant-form-item').filter(has=page.locator(UPLOAD)).filter(has_text="宝贝图片")
+    gallery=page.locator('.ant-form-item').filter(has_text="宝贝图片")
     if gallery.count()!=1:
         gallery=page.locator(UPLOAD).first.locator("xpath=ancestor::*[contains(@class,'ant-form-item-control-input-content')][1]")
-    if (gallery.count()!=1 or gallery.locator(UPLOAD).count()!=1 or gallery.locator('img:visible').count()
+    if (gallery.count()!=1 or gallery.locator(UPLOAD).count()!=1 or gallery.locator('img:visible,[style*="background-image"]:visible').evaluate_all(
+                "els=>els.some(e=>!e.closest('.ant-upload-select') && e.offsetWidth>=40 && e.offsetHeight>=40)")
             or editor.inner_text().strip() or page.locator(PROP+":visible").count()
             or any(e.input_value() for e in page.locator('input[placeholder="0.00"]:visible').all())):
         raise ValueError("工作台不是空白表单或无法确认图片区域，已停止填写")
+    page.seller_stage="填写宝贝描述"
     action(lambda:editor.fill(data["body"]))
+    page.seller_stage="上传主图"
     file=gallery.locator(UPLOAD)
     if file.evaluate("e=>e.multiple"):
         action(lambda:file.set_input_files(data["photos"]))
@@ -76,6 +80,7 @@ def fill(browser,page,data):
     if len(rows)>1:
         action(page.locator("button").filter(has_text="添加规格类型").click)
         axis=data["axis"]
+        page.seller_stage="选择规格类型 "+axis
         selector=page.locator(PROP)
         action(selector.click)
         if selector.is_editable():
@@ -99,6 +104,7 @@ def fill(browser,page,data):
         if switch.get_attribute("aria-checked")!="true":
             raise ValueError("请开启规格图片")
         for i,row in enumerate(rows):
+            page.seller_stage=f"填写规格和图片 {i+1}/{len(rows)} · {row['label']}"
             field=page.locator(VALUES).nth(i)
             field.wait_for()
             if field.input_value() or axis not in (field.get_attribute("placeholder") or ""):
@@ -119,10 +125,12 @@ def fill(browser,page,data):
             has_text=re.compile(r"^\s*"+re.escape(row["label"])+r"\s*$")))
         return line.locator('input[placeholder="0.00"]'),line.locator('input[placeholder="0"]')
     for row in rows:
+        page.seller_stage="填写售价库存 · "+row["label"]
         price,stock=inputs(row)
         action(lambda:price.fill(row["price"]))
         action(lambda:stock.fill(row["stock"]))
         stock.blur()
+    page.seller_stage="回读表单"
     page.wait_for_timeout(900)
     check_page(browser,page)
     def readable(text):
@@ -143,4 +151,7 @@ def fill(browser,page,data):
             wait_images(field.locator(".."),1)
     if page.locator('.ant-form-item-explain-error:visible,.ant-message-error:visible,[aria-invalid=true]:visible,:invalid:visible').count():
         raise ValueError("请检查工作台校验提示和必填项")
+    publish=page.get_by_role("button",name="发布",exact=True)
+    if publish.count()!=1 or not publish.is_enabled():
+        raise ValueError("工作台发布按钮尚未启用，请核对商品属性、发货设置及所在地")
     return len(rows)

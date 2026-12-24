@@ -47,6 +47,11 @@ def main():
                     from ..adapters.seller import URL
                     browser.open(URL)
                     message="请在专用浏览器登录闲鱼卖家工作台，登录后回到发布确认。"
+                elif req.get("action")=="seller_focus":
+                    page=browser.pages.get("seller:"+req["id"])
+                    if not page or page.is_closed():
+                        raise ValueError("原表单已关闭。如确定未发布，请解除填写记录后重新填写")
+                    page.bring_to_front()
                 elif req.get("action")=="seller_fill":
                     from ..workflow.seller import prepare_forms
                     prepare_forms(agent,req)

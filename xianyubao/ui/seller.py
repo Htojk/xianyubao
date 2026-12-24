@@ -53,7 +53,7 @@ class SellerReview(QWidget):
         self.reset=QPushButton("解除填写记录")
         self.reset.clicked.connect(self.release)
         self.one=QPushButton("填写当前商品")
-        self.one.clicked.connect(lambda:self.start(False))
+        self.one.clicked.connect(self.open_one)
         self.all=QPushButton("填写全部待填商品")
         self.all.setObjectName("primary")
         self.all.clicked.connect(lambda:self.start(True))
@@ -88,13 +88,19 @@ class SellerReview(QWidget):
                     cell.setData(Qt.UserRole,path)
                 self.table.setItem(i,col,cell)
         self.reset.setVisible(bool(rec))
-        self.one.setEnabled(not rec)
+        self.one.setText("查看闲鱼表单" if rec else "填写当前商品")
         self.all.setVisible(len(self.family)>1)
         self.one.setObjectName("primary" if len(self.family)==1 else "secondary")
         self.all.setEnabled(bool(self.pending))
         self.all.setText(f"填写全部待填商品（{len(self.pending)}）")
-        self.note.setText((f"本次每款库存 {rec['stock']}。请核对工作台表单、类目、发货设置和所在地。" if rec else
+        self.note.setText((rec.get("reason") or f"本次每款库存 {rec['stock']}。请核对工作台表单、类目、发货设置和所在地。" if rec else
             "每组打开独立表单。使用已保存的采购信息，不重查库存，逐款上传图片。请在工作台核对类目、运费和所在地。")+" 不会自动发布。")
+
+    def open_one(self):
+        if self.job.get("seller"):
+            self.task.send(dict(action="seller_focus",id=self.job["id"]))
+        else:
+            self.start(False)
 
     def release(self):
         if QMessageBox.question(self,"解除记录","确认该商品未发布且已关闭旧表单？解除记录不会删除平台商品。",

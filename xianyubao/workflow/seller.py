@@ -43,6 +43,8 @@ def prepare_forms(agent,request):
             count=fill(b,page,data)
         except Exception as e:
             reason=str(e) if isinstance(e,ValueError) else "请检查登录、图片上传、规格控件和网络"
+            reason=f"{getattr(page,'seller_stage','填写表单')} · {reason}"
+            agent.save(job,10,seller=dict(record,reason=reason))
             raise ValueError(f"{job['title']} · {reason}。已暂停，请核对当前页面，未点击发布") from e
         return dict(index=state["index"],key=key,rev=job["rev"],count=count)
 
