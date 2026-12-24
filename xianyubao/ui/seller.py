@@ -3,7 +3,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QComboBox,QHeaderView,QHBoxLayout,QLabel,QMessageBox,
     QPushButton,QSpinBox,QTableWidget,QTableWidgetItem,QVBoxLayout,QWidget)
 from .preview import IconPreview
-from ..domain.seller import options,plan
+from ..domain.seller import DEFAULT_STOCK,options,plan
 from ..domain.quotes import sale_price
 
 
@@ -26,7 +26,7 @@ class SellerReview(QWidget):
         self.axis.currentTextChanged.connect(self.axis_changed)
         self.stock=QSpinBox()
         self.stock.setRange(1,9999)
-        self.stock.setValue(1)
+        self.stock.setValue(DEFAULT_STOCK)
         login=QPushButton("登录卖家工作台")
         login.clicked.connect(lambda:self.task.send(dict(action="seller_login")))
         for widget in (QLabel("规格类型"),self.axis,QLabel("每款库存"),self.stock):
@@ -65,6 +65,7 @@ class SellerReview(QWidget):
         self.axes[self.job["id"]]=value.strip()
 
     def load(self,job,rows):
+        self.stock.setValue(DEFAULT_STOCK)
         self.job=job
         self.family=[r for r in rows if r.get("parent")]
         self.pending=[r for r in self.family if not r.get("seller")]

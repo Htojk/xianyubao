@@ -37,7 +37,10 @@ def options(job):
     return "款式",labels
 
 
-def plan(job, axis="", stock=1):
+DEFAULT_STOCK = 8
+
+
+def plan(job, axis="", stock=DEFAULT_STOCK):
     if job.get("step")!=10 or not job.get("parent") or not job.get("members"):
         raise ValueError("请先完成分组和文案复核")
     if type(stock)!=int or stock<1:

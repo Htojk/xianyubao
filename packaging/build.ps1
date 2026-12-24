@@ -3,9 +3,9 @@ Set-Location (Split-Path $PSScriptRoot)
 $python = '.venv/Scripts/python.exe'
 $chrome = Join-Path $env:LOCALAPPDATA 'ms-playwright/chromium-1234/chrome-win64'
 if (!(Test-Path "$chrome/chrome.exe")) { throw 'Missing tested Chromium build 1234' }
-& $python -m PyInstaller -y --windowed --onedir --noupx --distpath dist/0.10.1 --name '闲鱼宝' --paths . --specpath build --copy-metadata langgraph --copy-metadata langchain-core --collect-data playwright packaging/desktop.py
+& $python -m PyInstaller -y --windowed --onedir --noupx --distpath dist/0.10.2 --name '闲鱼宝' --paths . --specpath build --copy-metadata langgraph --copy-metadata langchain-core --collect-data playwright packaging/desktop.py
 if ($LASTEXITCODE) { throw 'PyInstaller failed' }
-$target = 'dist/0.10.1/闲鱼宝/_internal/chromium'
+$target = 'dist/0.10.2/闲鱼宝/_internal/chromium'
 New-Item $target -ItemType Directory -Force | Out-Null
 Copy-Item "$chrome/*" $target -Recurse -Force
 # Conda Python links _ctypes against Library/bin/ffi.dll.

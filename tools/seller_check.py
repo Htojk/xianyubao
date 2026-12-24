@@ -98,7 +98,7 @@ def check(root,pw):
     with patch.object(QMessageBox,"question",return_value=QMessageBox.Yes):
         panel.all.click()
     req,=requests
-    assert len(req["versions"])==2
+    assert len(req["versions"])==2 and req["stock"]==8
     with patch.object(b,"open",wraps=b.open) as opened:
         prepare_forms(agent,req)
         assert [c.args[0] for c in opened.call_args_list]==[URL,URL]
@@ -107,6 +107,7 @@ def check(root,pw):
         p=b.pages["seller:"+k]
         assert p.url==URL and not p.evaluate("!!window.published")
     p=b.pages["seller:p-0"]
+    assert p.locator('tr input[placeholder="0"]').evaluate_all("els=>els.map(e=>e.value)")==["8","8"]
     assert p.locator("tr").first.locator("input").first.input_value()=="13.9"
     assert p.locator('#values input[type=file]').evaluate_all(
         'els=>els.map(e=>e.files[0].name[0])')==["0","1"]

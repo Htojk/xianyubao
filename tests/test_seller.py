@@ -17,6 +17,13 @@ class Seller(TestCase):
                                for i,s in reversed(list(enumerate(specs)))])
         self.j["draft"]="商品\n需求\n用途\n\n卖点\n\n"+pricing(self.j)+"\n\n留言"
 
+    def test_default_stock(self):
+        self.assertEqual([r["stock"] for r in plan(self.j)["rows"]],["8","8"])
+        self.j["members"][0]["stock"]="7"
+        with self.assertRaises(ValueError):
+            plan(self.j)
+        self.assertEqual(plan(self.j,stock=7)["rows"][0]["stock"],"7")
+
     def test_mapping(self):
         data=plan(self.j,stock=2)
         self.assertEqual(data["axis"],"颜色")

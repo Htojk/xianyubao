@@ -1,7 +1,7 @@
 """N11–N13 side path from saved N10 drafts, with no edge to submission."""
 from langgraph.graph import StateGraph, START, END
 from ..adapters.seller import URL, fill, validate_files, check_page
-from ..domain.seller import plan
+from ..domain.seller import DEFAULT_STOCK, plan
 
 
 def prepare_forms(agent,request):
@@ -9,7 +9,7 @@ def prepare_forms(agent,request):
     jobs=[agent.find(k) for k in request["versions"]]
     if not jobs or len({j.get("parent") for j in jobs})!=1:
         raise ValueError("请选择同一条货源下的产品")
-    stock=request["stock"]
+    stock=request.get("stock",DEFAULT_STOCK)
     plans={}
     def validate(state):
         agent.progress(jobs[0]["id"],11)
