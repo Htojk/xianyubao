@@ -32,6 +32,9 @@ class SellerReview(QWidget):
         for widget in (QLabel("规格类型"),self.axis,QLabel("每款库存"),self.stock):
             line.addWidget(widget)
         line.addStretch()
+        self.repair=QPushButton("补填描述")
+        self.repair.clicked.connect(self.repair_description)
+        line.addWidget(self.repair)
         line.addWidget(login)
         layout.addLayout(line)
         self.table=t=QTableWidget(0,4)
@@ -88,14 +91,18 @@ class SellerReview(QWidget):
                     cell.setIcon(QIcon(path))
                     cell.setData(Qt.UserRole,path)
                 self.table.setItem(i,col,cell)
+        self.repair.setVisible(bool(rec))
         self.reset.setVisible(bool(rec))
         self.one.setText("查看闲鱼表单" if rec else "填写当前商品")
-        self.all.setVisible(len(self.family)>1)
+        self.all.setVisible(len(self.family)>1 and bool(self.pending))
         self.one.setObjectName("primary" if len(self.family)==1 else "secondary")
         self.all.setEnabled(bool(self.pending))
         self.all.setText(f"填写全部待填商品（{len(self.pending)}）")
         self.note.setText((rec.get("reason") or f"本次每款库存 {rec['stock']}。请核对工作台表单、类目、发货设置和所在地。" if rec else
             "每组打开独立表单。使用已保存的采购信息，不重查库存，逐款上传图片。请在工作台核对类目、运费和所在地。")+" 不会自动发布。")
+
+    def repair_description(self):
+        self.task.send(dict(action="seller_description",id=self.job["id"],rev=self.job["rev"]))
 
     def open_one(self):
         if self.job.get("seller"):

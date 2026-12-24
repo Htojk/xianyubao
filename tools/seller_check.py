@@ -17,7 +17,8 @@ from xianyubao.workflow.seller import prepare_forms
 
 HTML="""<style>[contenteditable]{white-space:pre-wrap}img{height:50px;width:50px}</style>
 <div class="ant-form-item">宝贝图片<span class="ant-upload-select"><img style="width:12px;height:12px" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></span><input accept="image/png" type="file" multiple onchange="photos(this)"></div>
-<div contenteditable="true" class="editor"></div>
+<div class="ant-form-item">宝贝描述<div contenteditable="true" class="editor" id="copy"
+ oninput="meterText.innerText=this.innerText.length+'/1500'"></div><span id="meterText">0/1500</span></div>
 <button id="add" onclick="spec.hidden=false">添加规格类型</button>
 <div hidden id="spec">
 <input id="itemProperties_0_propertyName" type="search">
@@ -29,6 +30,8 @@ HTML="""<style>[contenteditable]{white-space:pre-wrap}img{height:50px;width:50px
 <button onclick="window.published=true">发布</button>
 <script>
 function photos(el) {
+ document.getElementById('copy').innerText=''
+ meterText.innerText='0/1500'
  for(const file of el.files){
   const img=document.createElement('img')
   img.src=URL.createObjectURL(file)
@@ -81,7 +84,9 @@ def check(root,pw):
             assets.append(dict(spec=name,path=str(file)))
             rows.append(dict(spec=name,stock="12",sale=1290+ix*100))
         from xianyubao.domain.copy import pricing
-        child=dict(parent,id=f"p-{i}",step=10,parent="p",members=rows,materials=assets)
+        child=dict(parent,id=f"p-{i}",step=10,parent="p",members=rows,materials=assets,
+                   shop="样品店",variant="、".join(subset),sku="",terms="单件",
+                   costs={"1":600},prices={"1":rows[0]["sale"]})
         child["draft"]="样品\n需求\n用途\n\n卖点\n\n"+pricing(child)+"\n\n留言"
         jobs.add(child)
     jobs.db.commit()
@@ -117,6 +122,21 @@ def check(root,pw):
         pass
     else:
         raise AssertionError("stale fill accepted")
+    from xianyubao.adapters.seller import repair_description
+    page=b.pages["seller:p-0"]
+    editor=page.locator("[contenteditable]")
+    editor.fill("")
+    repair_description(b,agent.find("p-0"))
+    assert "卖点" in editor.inner_text()
+    editor.fill("这是已手动修改的文案")
+    try:
+        repair_description(b,agent.find("p-0"))
+    except ValueError:
+        assert editor.inner_text()=="这是已手动修改的文案"
+    else:
+        raise AssertionError("manual edits overwritten")
+    editor.fill("")
+    repair_description(b,agent.find("p-0"))
     win.close()
     jobs.db.close()
     chromium.close()

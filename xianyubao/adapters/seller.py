@@ -43,6 +43,67 @@ def wait_images(scope,count):
     raise ValueError("图片预览数与素材不符，请检查上传结果")
 
 
+def description_text(value):
+    # Chromium may add blank lines between contenteditable block elements.
+    lines=value.replace("\u200b","").replace("\xa0"," ").splitlines()
+    return "\n".join(line.strip() for line in lines if line.strip())
+
+
+def ensure_description(page,body,action, *, repair=False):
+    editor=page.locator(EDITOR)
+    expected=description_text(body)
+    if not expected:
+        raise ValueError("商品描述为空，请先保存文案")
+
+    def read():
+        actual=description_text(editor.inner_text())
+        # Check the platform's own counter too: rendered DOM can outlive a
+        # React state reset, especially when the main pictures finish loading.
+        region=editor.locator("xpath=ancestor::*[contains(concat(' ',normalize-space(@class),' '),' ant-form-item ')][1]")
+        count=None
+        if region.count():
+            matches=re.findall(r"(\d+)\s*/\s*1500\b",region.inner_text())
+            if matches:
+                count=int(matches[-1])
+        return actual,count
+
+    actual,count=read()
+    if actual and actual!=expected:
+        raise ValueError("工作台已有不同的宝贝描述，已保留原文，请核对")
+    if repair and (not actual or count==0):
+        def write():
+            editor.focus()
+            if description_text(editor.inner_text()) not in ("",expected):
+                raise ValueError("描述已被修改，请手工核对")
+            editor.press("Control+a")
+            page.keyboard.insert_text(body)
+            editor.blur()
+        action(write)
+        page.wait_for_timeout(750)
+    for _ in range(6):
+        actual,count=read()
+        if actual==expected and count!=0:
+            return
+        page.wait_for_timeout(300)
+    raise ValueError("闲鱼未保存完整描述，请在宝贝描述中核对正文及字数")
+
+
+def repair_description(browser,job):
+    from ..domain.copy import review
+    page=browser.pages.get("seller:"+job["id"])
+    if not page or page.is_closed():
+        raise ValueError("原窗口已关闭。确认尚未发布后，可解除填写记录并重新填写。")
+    check_page(browser,page)
+    page.bring_to_front()
+    body=review(job,job["draft"])
+    def action(fn):
+        def guarded():
+            check_page(browser,page)
+            fn()
+        browser.action(guarded)
+    ensure_description(page,body,action,repair=True)
+
+
 def fill(browser,page,data):
     page.set_default_timeout(6500)
     def action(fn):
@@ -65,8 +126,6 @@ def fill(browser,page,data):
             or editor.inner_text().strip() or page.locator(PROP+":visible").count()
             or any(e.input_value() for e in page.locator('input[placeholder="0.00"]:visible').all())):
         raise ValueError("工作台不是空白表单或无法确认图片区域，已停止填写")
-    page.seller_stage="填写宝贝描述"
-    action(lambda:editor.fill(data["body"]))
     page.seller_stage="上传主图"
     file=gallery.locator(UPLOAD)
     if file.evaluate("e=>e.multiple"):
@@ -76,6 +135,8 @@ def fill(browser,page,data):
             action(lambda:file.set_input_files(path))
             wait_images(gallery,i+1)
     wait_images(gallery,len(data["photos"]))
+    page.seller_stage="填写宝贝描述"
+    ensure_description(page,data["body"],action,repair=True)
     rows=data["rows"]
     if len(rows)>1:
         action(page.locator("button").filter(has_text="添加规格类型").click)
@@ -133,10 +194,7 @@ def fill(browser,page,data):
     page.seller_stage="回读表单"
     page.wait_for_timeout(900)
     check_page(browser,page)
-    def readable(text):
-        return re.sub(r"\n{2,}", "\n\n", text.replace("\xa0"," ").replace("\r","").strip())
-    if readable(editor.inner_text())!=readable(data["body"]):
-        raise ValueError("描述回读不一致，请检查换行及正文")
+    ensure_description(page,data["body"],action,repair=True)
     wait_images(gallery,len(data["photos"]))
     if len(rows)>1 and page.locator(TABLE).count()!=len(rows):
         raise ValueError("工作台价格行数量不符")
@@ -151,6 +209,7 @@ def fill(browser,page,data):
             wait_images(field.locator(".."),1)
     if page.locator('.ant-form-item-explain-error:visible,.ant-message-error:visible,[aria-invalid=true]:visible,:invalid:visible').count():
         raise ValueError("请检查工作台校验提示和必填项")
+    ensure_description(page,data["body"],action)
     publish=page.get_by_role("button",name="发布",exact=True)
     if publish.count()!=1 or not publish.is_enabled():
         raise ValueError("工作台发布按钮尚未启用，请核对商品属性、发货设置及所在地")

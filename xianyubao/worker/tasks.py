@@ -47,6 +47,13 @@ def main():
                     from ..adapters.seller import URL
                     browser.open(URL)
                     message="请在专用浏览器登录闲鱼卖家工作台，登录后回到发布确认。"
+                elif req.get("action")=="seller_description":
+                    from ..adapters.seller import repair_description
+                    job=agent.find(req["id"])
+                    if job["rev"]!=req["rev"] or not job.get("seller") or job["step"]!=10:
+                        raise ValueError("表单已变化，请刷新")
+                    repair_description(browser,job)
+                    message="宝贝描述已核对。请检查工作台其他必填项。"
                 elif req.get("action")=="seller_focus":
                     page=browser.pages.get("seller:"+req["id"])
                     if not page or page.is_closed():
