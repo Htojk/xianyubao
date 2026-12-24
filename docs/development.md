@@ -71,7 +71,7 @@ $env:XIANYUBAO_CHROMIUM = "$env:LOCALAPPDATA\ms-playwright\chromium-1234\chrome-
 
 ## Windows 打包
 
-需要交付 EXE 时使用下列流程。纯文档变更无需重打包。当前示例为 0.9.0，换版时先检查 `pyproject.toml`、`packaging/build.ps1` 的输出与浏览器复制目标、`packaging/setup.iss` 的版本及输入输出、`xianyubao/ui/shell.py` 和 `xianyubao/ui/import_window.py` 的窗口标题，并同步 README 和本节示例。保留架构文档中的历史版本记录。
+需要交付 EXE 时使用下列流程。纯文档变更无需重打包。当前示例为 0.9.1，换版时先检查 `pyproject.toml`、`packaging/build.ps1` 的输出与浏览器复制目标、`packaging/setup.iss` 的版本及输入输出、`xianyubao/ui/shell.py` 和 `xianyubao/ui/import_window.py` 的窗口标题，并同步 README 和本节示例。保留架构文档中的历史版本记录。
 
 本机使用 PyInstaller 6.22.3 和 Inno Setup 7.1.1。新环境可用 `uv pip install pyinstaller==6.22.3` 安装前者，后者需包含 `Languages\ChineseSimplified.isl`。本机编译器位于 `build/innotool/ISCC.exe`，新克隆可使用 PATH 中的 ISCC.exe。先关闭占用目标目录的旧版应用。
 
@@ -94,8 +94,8 @@ if ($LASTEXITCODE) { throw '安装包构建失败' }
 Get-Item -LiteralPath $exe, $setup | Select-Object FullName, Length, LastWriteTime
 ```
 
-- 免安装版入口为 `dist/0.9.0/闲鱼宝/闲鱼宝.exe`。分发时保留整个 `闲鱼宝` 文件夹，包括 `_internal/chromium/chrome.exe`。
-- 安装包为 `dist/闲鱼宝-Setup-0.9.0-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\Xianyubao`。交付前核对两个文件的时间及版本，避免误发旧包。
+- 免安装版入口为 `dist/0.9.1/闲鱼宝/闲鱼宝.exe`。分发时保留整个 `闲鱼宝` 文件夹，包括 `_internal/chromium/chrome.exe`。
+- 安装包为 `dist/闲鱼宝-Setup-0.9.1-x64.exe`，默认安装在 `%LOCALAPPDATA%\Programs\Xianyubao`。交付前核对两个文件的时间及版本，避免误发旧包。
 - 构建脚本固定从 `%LOCALAPPDATA%\ms-playwright\chromium-1234\chrome-win64` 复制浏览器。提示缺失时先检查 Playwright 依赖和安装位置。`XIANYUBAO_CHROMIUM` 只配置源码运行与演练，不能更改脚本的复制路径。
 - `packaging/check.py` 在临时用户目录验证导入、去重、队列和内置浏览器。当前包未签名，全新安装和覆盖升级需另行在独立环境验证。
 

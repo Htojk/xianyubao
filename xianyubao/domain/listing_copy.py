@@ -1,22 +1,69 @@
-"""N09. Only text from the current group can describe an option."""
+"""N09: one style and one group per listing."""
 import re
+from random import choice
 
 from .classify import clean
 from .grouping import NUMBER
 
-PROMPT = """你在为闲鱼买家写一条商品介绍。一个请求只写一个已拆分的商品。
-source 仅用于识别商品种类。以 title 和 specs 为本组事实，不从货源总标题借用其他套装的特征。
-用短句和日常中文。开头直接说品名和本组最有辨识度的特点，避免堆搜索词、空泛夸赞和重复提问。
-从买家挑选或实际使用时的一处困惑切入，用本组规格给出具体选择建议。
-selling 是本组独立的一段卖点，写 2 到 3 句，约 40 到 90 字。至少点出一个本组原有的具体特征，
-说清这个特点在什么场景下有用。多款比较有依据的差异，不能把可选款数当成套内件数，
-不能把单款附带物说成全组标配。单款聚焦本款。不要复述整张规格表或用交易提醒代替卖点。
-例如解锁类可围绕难度和拆装过程，文房类可围绕尺寸与使用方式，摆件可围绕摆放空间。
-只在规格支持时提及教程、包装和附件。资料少就少写，不虚构品牌、材质、年龄、效果、成色、
-库存、转让经历、优惠、发货时效或售后承诺。禁止金额、链接、联系方式、Markdown 和字段标签。
-note 用一句自然的话提醒买家核对选项或留言。不要写价格表，程序会逐条加入。
-只返回 JSON 对象，字段均为不换行的字符串：
-{"headline":"品名和核心特点","question":"具体选购疑问","guide":"选款建议","selling":"本组卖点","note":"交易提醒"}"""
+
+STYLES = {
+    "生活场景": """写一段买家能想象的日常小场景。用时间、地点或人物的动作开场，
+自然带出当时想做什么、哪里不方便。接着让商品出现在这个场景里，用一两个动作说明它能帮什么忙。
+像朋友聊天，句子有长有短。不要设问，不要假装自己买过或用过。""",
+    "痛点直说": """像在回复一位遇到麻烦的买家。用一句简短问话点出真实使用障碍，
+紧接着直说这个商品的哪个特性解决了哪一步麻烦。卖点写具体的因果，不铺陈故事，不制造焦虑。
+只问一次，不能问怎么买、选哪款、什么规格。""",
+    "细节体验": """用体验分享的口吻，先点出买家想获得的体验，再用连续的具体动作展示实现过程。
+聚焦一个有辨识度的细节，比如拆解后反向复原、盖章时让印面均匀蘸色。让读者看懂使用前后有什么变化。
+用陈述句，避免问答、命令式推销、虚构亲测和笼统评价。""",
+}
+
+BASE_PROMPT = """为当前组写一条闲鱼商品文案。source 只用于识别商品品类，title 是分组名，不是成品标题。
+只用 title 和 specs 支持的细节。先想清楚买家为什么需要它，商品如何满足需要，再谈选款。
+headline 是独立商品标题，开头写可搜索的具体品名，再写本组可验证的特点和用途。看这一行就知道卖什么。
+不要单独写组名、包装、件数、款号、营销词，也不要出现内部组号。标题示意：鲁班锁六件套｜动手拆解与复原，经典礼盒装。
+need 写实际使用场景中的需求或痛点，solution 写产品如何满足，二者都禁止讨论选规格、比价和下单。
+selling 是本组独立卖点段，结合组内明确特点，解释对使用者的实际价值，不重复开场。
+guide 放在卖点之后。多款仅用一句说明有依据的差异，单款给实用提示，不强行问怎么选。
+note 用一句自然的交易提醒收尾。款数不等于套装件数。不要把某款的附件写成全组标配。
+不要捏造品牌、材质、年龄、功效、成色、转让经历、优惠、发货或售后承诺。禁止金额、链接、联系方式、
+Markdown 和字段标签。程序插入报价。只返回一个 JSON 对象，每字段一行字符串：
+{"headline":"具体品名与特点","need":"使用需求","solution":"满足方式","selling":"本组卖点","guide":"选款或用法","note":"提醒"}
+本次写作风格：
+"""
+
+
+def choose_style():
+    return choice(tuple(STYLES))
+
+
+KINDS = ("鲁班锁","孔明锁","九连环","七巧板","华容道","印泥","毛笔","象棋","围棋","风筝",
+         "折扇","灯笼","中国结","算盘","摆件","书签","笔记本","收纳盒","保温杯","水杯","茶杯",
+         "杯子","卫衣","中性笔","宣纸","印章","香囊","竹笛","古琴","团扇","麻将","剪纸","拼图")
+
+
+def category(facts):
+    return next((k for text in (facts["title"],facts["source"]) for k in KINDS if k in text), "")
+
+
+def compact(text):
+    text = re.sub(r"厂家直销|批发|现货供应|全新|清仓|包邮|正品|跨境|[· ]*第\d+组", "", text)
+    return text.replace("【","").replace("】","").strip(" ·-")
+
+
+def product_name(facts):
+    group = compact(facts["title"])
+    if re.search(r"第\d+组",facts["title"]):
+        group = " ".join(filter(None,(group, compact(facts["specs"][0])+"等")))
+    kind = category(facts)
+    if kind:
+        return group if kind in group else f"{kind} {group}".strip()
+    source = compact(facts["source"])
+    source = re.split(r"[，,|｜/]",source)[0][:22]
+    if not source or source in group:
+        return group or compact(facts["specs"][0])
+    return source if group in source else f"{source} {group}".strip()
+
 
 FORBIDDEN = re.compile(
     r"[￥¥$]|元|块钱|售价|报价|到手价|标价|特价|低价|包邮|免邮|保真|正品|全新|保证|无瑕疵|清仓|搬家|闲置|亏本|原价|"
@@ -28,9 +75,19 @@ FEATURE = re.compile(NUMBER + r"(?:件套|件装|个装|厘米|毫米|cm|岁|年
 
 def model_fields(result, facts):
     values = [clean(result[key], limit) for key,limit in
-              (("headline",60),("question",80),("guide",100),("selling",160),("note",90))]
+              (("headline",60),("need",80),("solution",100),("selling",160),("guide",90),("note",90))]
     text = "\n".join(values)
-    if FORBIDDEN.search(text) or len(values[3]) < 12 or len(set(values)) != 5:
+    headline, need, solution, selling, guide, note = values
+    kind = category(facts)
+    if kind and kind not in headline[:12]:
+        raise ValueError
+    if not kind and facts["source"] and not any(
+            facts["source"][i:i+2] in headline for i in range(len(facts["source"])-1)):
+        raise ValueError
+    if (headline in (kind, facts["title"]) or len(headline)<4 or re.search(r"第\d+组|[?？]",headline)
+            or re.search(r"怎么选|如何选|挑选|选什么|买哪|哪款|几款可选|款可选|挑哪|选哪|选错|选购|选款|款式|规格|下单|价格|比价|看图选",need+solution)):
+        raise ValueError
+    if FORBIDDEN.search(text) or len(selling) < 12 or len(set(values)) != 6:
         raise ValueError
     source = "\n".join([facts["title"],*facts["specs"]]).lower()
     if any(token.lower() not in source for token in FEATURE.findall(text)):
@@ -46,81 +103,123 @@ def model_fields(result, facts):
     anchors = re.findall(r"[\u4e00-\u9fffA-Za-z0-9]+",source)
     if not any(word[i:i+2] in values[3].lower() for word in anchors for i in range(len(word)-1)):
         raise ValueError
-    return values
+    return headline,need,solution,selling+guide,note
 
 
-def local_fields(job):
-    specs = [m["spec"].strip() for m in job["members"]]
-    group = job["title"].strip().replace("【", "").replace("】", "")
-    source = job.get("snapshot",{}).get("title","")
-    categories = ("鲁班锁","孔明锁","九连环","七巧板","华容道","印泥","毛笔","象棋","围棋",
-                  "风筝","折扇","灯笼","中国结","算盘","摆件","书签","笔记本","收纳盒")
-    kind = next((word for text in (group,source) for word in categories if word in text), "")
-    title = f"{kind} · {group}" if kind and kind not in group else group
-    many = len(specs)>1
+# Each pair describes a need and an action. Selection advice belongs in paragraph two.
+OPENINGS = {
+    "解锁": (
+        ("晚饭后想和家人一起玩一会儿，又不想各自盯着手机。","拿一把锁放在桌上，一个人找松动的地方，另一个人试着把它拼回去。"),
+        ("玩具拆开一次就没意思了？","解开只是上半场，把散开的零件按原样装回去，还得再动一回脑筋。"),
+        ("喜欢慢慢琢磨机关的人，往往最享受找到突破口的那一下。","推一推、转一转，找到能先移开的那一件，再沿着线索一步步拆开。")),
+    "印泥": (
+        ("写完一幅字，最后一步就是在落款旁盖上自己的章。","把印面在印泥上轻蘸几次，再平稳按下，给作品留个落款。"),
+        ("盖章时边角常常漏一块？","用印泥给印面分几次轻轻上色，先在废纸上试盖，看看四角有没有蘸到。"),
+        ("想让印章的细线和边框都印在纸上，蘸色这一步值得慢一点。","让印面轻触印泥，转个方向再蘸一次，抬起来看看边沿有没有空白。")),
+    "随身": (
+        ("出门带着用，最怕小件分散在包里。","用完放回随附的收纳袋里，取用时直接拿出整袋。"),
+        ("每次出门都要重新翻找零碎物件？","把它们放进配套的收纳袋，出门时一起带上。"),
+        ("想让包里整齐些，取用也方便。","把小件拢到一起装进袋里，再打开时就能集中找到。")),
+    "入门": (
+        ("第一次上手，总有几步不太熟悉。","把配套资料放在旁边，边看边试就方便多了。"),
+        ("操作到一半卡住了？","对照附带的资料，找到刚才那一步，再接着往下试。"),
+        ("想自己动手摸索，也希望随时有个参考。","先试一遍，再对照配套资料，看看哪一步可以调整。")),
+    "棋类": (
+        ("周末家里来了朋友，聊完近况还想一起做点什么。","摆开棋盘对弈一局，等对方落子时也能一起琢磨棋路。"),
+        ("想找个两个人都能参与、又不用一直看屏幕的消遣？","面对面下一局，每人轮流走一步，一盘结束还能复盘。"),
+        ("下棋的乐趣，有时就在落子之前的那几秒。","把局面摆出来，试着推演两种走法，再看看对手怎样应对。")),
+    "文房": (
+        ("晚上留出一小段时间练字，想把一个笔画多练几遍。","铺好纸、蘸好墨，从起笔到收笔慢慢写，再并排看看变化。"),
+        ("练字时总觉得起笔和收笔不好掌握？","把同一个笔画连续写几次，对照墨迹看看提按和转折的差别。"),
+        ("想体会笔锋在纸上轻重变化的感觉，可以从一横开始。","从落笔、行笔到收笔，放慢动作，看看线条哪里粗、哪里细。")),
+    "收纳": (
+        ("每天出门前，桌上的小东西总要翻半天。","把常用的集中放进收纳盒，用完放回原处，下一次伸手就能找。"),
+        ("桌面刚整理好，小物件又散了一桌？","用收纳盒给零碎物品划个固定位置，取用后随手归位。"),
+        ("喜欢桌面留点空白，也希望常用物件就在手边。","把小物按使用频率集中收好，桌面就能腾出一块做事的地方。")),
+    "摆设": (
+        ("家里有个空着的角落，想添点变化，又不想大动家具。","把装饰放在视线容易落到的位置，就有了一个小小的视觉重点。"),
+        ("想换换家里的气氛，又不想重新布置整个房间？","先从一处小装饰入手，和旁边的颜色、留白一起搭配。"),
+        ("想让家里的一角看起来更有层次，可以从一件装饰开始。","在周围留一点空白，换个角度看看轮廓和细节。")),
+    "拼图": (
+        ("想和孩子坐下来玩一会儿，正好可以一起动手拼图。","一个人找形状，另一个人试方向，轮流把图案拼出来。"),
+        ("想找个不用打开手机也能一起玩的小游戏？","把拼块摆在桌上，先找边角，再一起试着把剩下的空位填满。"),
+        ("喜欢把零散的形状一点点拼成完整图案？","拿起一块换几个方向，比对边缘，找到刚好合上的位置。")),
+}
+
+FAMILIES = {"鲁班锁":"解锁","孔明锁":"解锁","九连环":"解锁","象棋":"棋类","围棋":"棋类",
+            "宣纸":"文房","毛笔":"文房","收纳盒":"收纳","灯笼":"摆设","摆件":"摆设","中国结":"摆设",
+            "七巧板":"拼图"}
+
+
+def local_fields(facts,style):
+    specs = facts["specs"]
     first,last = specs[0],specs[-1]
-    note = "看好哪款，留言告诉我款式和数量就行。" if many else "想了解这款的细节，可以留言问我。"
-    levels = [re.search("难度"+NUMBER, s) for s in specs]
-    sizes = [re.search(r"\d+(?:\.\d+)?\s*(?:厘米|毫米|cm|mm|寸|码)", s,re.I) for s in specs]
-    if many and all(levels) and len({m[0] for m in levels})>1:
-        question = "头一次玩，担心选得太难？"
-        guide = "想先熟悉玩法，可以从"+levels[0][0]+"开始。" if levels[0][0] in ("难度一","难度1") else "先看难度标记，再选想挑战的那一档。"
-        selling = f"{group}有{len(set(m[0] for m in levels))}档难度可选。"
-        if all("收纳袋" in s for s in specs):
-            selling += "每款都配收纳袋，玩完把零件放在一起，下次拿出来就能接着玩。"
-        elif all("图解" in s for s in specs):
-            selling += "每款都配图解，卡住时可以只看下一步，再自己试着往下解。"
-        elif "入门" in first and "高阶" in last:
-            question = "已经玩过入门款，想换个难一点的？"
-            guide = "可以从进阶、中阶和高阶里挑一档。" if any("进阶" in s for s in specs) and any("中阶" in s for s in specs) else "可以按上次玩过的难度往上选。"
-            selling += "从入门到高阶，区别在挑战难度。给玩过的人挑礼物，可以先问问对方上次解到了哪一档。"
-        elif kind in ("鲁班锁","孔明锁","九连环"):
-            selling += "可以先试着解开，再把顺序倒过来复原。和朋友一起玩，还能轮流出题，看谁先找出第一步。"
-        else:
-            selling += "想轻松试试或多花点时间琢磨，都能按自己的节奏挑一档。"
-    elif many and all(sizes) and len({m[0] for m in sizes})>1:
-        question = "看着款式相近，选哪个尺寸合适？"
-        guide = "先量一下手边常用的那款，再对照下面的尺寸。"
-        choices = list(dict.fromkeys(m[0] for m in sizes))
-        selling = f"{group}标注的尺寸有{'、'.join(choices[:5])}。"
-        selling += ("盖章时可以把常用印章的印面和印泥直径比一比，给边缘留点余量。"
-                    if kind=="印泥" and all("直径" in s for s in specs) else "按实际使用的尺寸选，比只看图片更容易判断大小。")
+    group = compact(facts["title"]) or compact(first)
+    kind = category(facts)
+    family = FAMILIES.get(kind,kind)
+    title = product_name(facts)
+    levels = list(dict.fromkeys(m[0] for s in specs if (m:=re.search("难度"+NUMBER,s))))
+    sizes = list(dict.fromkeys(m[0] for s in specs if (m:=re.search(r"\d+(?:\.\d+)?\s*(?:厘米|毫米|cm|mm|寸|码)",s,re.I))))
+    aids = [a for a in ("说明书","视频","图解","收纳袋") if all(a in s for s in specs)]
+    many = len(specs)>1
+    detail = ""
+    if aids:
+        detail = "配"+"、".join(aids)
+    elif len(levels)>1:
+        detail = f"{len(levels)}档难度可选"
+    elif sizes:
+        detail = "、".join(sizes[:3])
     elif many:
-        question = "这几款怎么选？"
-        guide = "先看下面的款式区别，再对照各款报价。"
-        if all(sizes) and kind in ("鲁班锁","孔明锁","九连环"):
-            question = "大小一样，挑哪种造型？"
-            guide = "先看外形，再按图里的拼接方式挑喜欢的款。"
-            selling = f"这组有{len(specs)}种款式，包括{first}和{last}。可以挑一款试着拆解，再换个造型找找不同的解法。"
-        elif all("套餐" in s and "推荐" in s for s in specs):
-            selling = f"{group}按使用人群给出了推荐。比如{first}，还有{last}，送人时可以按对方的经验来挑。"
-        elif all("说明书" in s for s in specs):
-            selling = f"{group}每款都有说明书。比如{first}，不熟悉步骤时可以随手翻看，不必靠记忆反复试。"
-        else:
-            selling = f"{group}有{len(specs)}款可选，包括{first}和{last}。各款可以单独选，不需要把整组一起买下。"
+        detail = f"{len(specs)}款可选"
+    elif first not in title:
+        detail = compact(first)[:20]
+    if detail in title:
+        detail = ""
+    elif detail.startswith(group):
+        detail = detail[len(group):]
+    if levels and not many:
+        detail = levels[0] if levels[0] not in title else ""
+    if family=="解锁":
+        use = ("桌面拆装游戏","拆开再复原","解锁与拼装")[tuple(STYLES).index(style)]
+        detail = " ".join(filter(None,(use,detail)))
+    if detail and detail not in title:
+        title += "｜"+detail
+
+    if family not in OPENINGS and aids:
+        family = "随身" if "收纳袋" in aids else "入门"
+    if family in OPENINGS:
+        need,solution = OPENINGS[family][tuple(STYLES).index(style)]
     else:
-        question = "这款怎么玩？" if kind in ("鲁班锁","孔明锁","九连环") else "想确认具体是哪一款？"
-        guide = "可以先试着拆开，再按记住的顺序复原。" if "怎么玩" in question else f"这里对应的是{first}。"
-        if "视频" in first or "图解" in first:
-            question = "遇到不会的步骤怎么办？"
-            guide = "可以先自己试，再对照配套资料找线索。"
-            aids = "、".join(a for a in ("说明书","视频","图解") if a in first)
-            selling = f"{group}配有{aids}。不用从头跟到尾，找到卡住的那一步，看清动作后再继续。"
-            if "说明书" in first and "视频" in first:
-                selling = f"{group}配有{aids}。先翻说明书找对应的款式，遇到看不清的动作，再暂停视频对着试。"
-            elif "进阶" in first:
-                selling = f"{group}是进阶款，配有{aids}。想多一点挑战，可以先独立拆解，再对照步骤看看有没有更顺手的解法。"
-        elif "收纳袋" in first:
-            selling = f"{group}配有收纳袋。玩完把散件一起收好，下次拿取时不用四处找。"
-        elif "魔方" in first and "锁" in first:
-            selling = f"{first}，一套里有两种玩法。拆装玩累了，还可以换魔方试着还原颜色。"
-        elif "入门" in first and kind in ("鲁班锁","孔明锁"):
-            selling = f"{first}。想试试拆锁的手感，可以从这套开始。拆开一件就试着装回去，比较容易记住每一步。"
-        elif kind in ("鲁班锁","孔明锁","九连环"):
-            selling = f"{first}。想和朋友一起挑战，可以一个人拆、另一个人装，再交换试试，看看谁先找到窍门。"
-        else:
-            selling = f"{group}对应{first}。" if first!=group else f"这款是{group}。"
-            selling += {"风筝":"周末去空旷的地方，可以和朋友轮流放飞。","折扇":"出门时合起来随身带，想扇风时再展开。",
-                        "象棋":"在家摆上一局，和家人慢慢琢磨下一步。","摆件":"想放在桌面或书架上，可以先比一比预留的位置。"
-                        }.get(kind,"想搭配手边已有的物件，可以先对照这款的规格和细节图。")
-    return title,question,guide,selling,note
+        name = kind or product_name(facts)
+        need,solution = (
+                (f"日常要用到{name}，临时找起来总有些麻烦。",f"可以把这款{group}备在常用的地方，需要时随手拿取。"),
+                (f"手边正缺一件{name}，想把常用的东西配齐？",f"这款{group}可以考虑，和手边的物件搭配使用。"),
+                (f"想给日常用的{name}换个搭配。",f"可以从{group}入手，和原来的物件放在一起看看整体效果。")
+            )[tuple(STYLES).index(style)]
+
+    if "收纳袋" in aids:
+        selling = f"{group}配有{'、'.join(aids)}。零件用完可以一起装回袋里，下次不用到处找。"
+    elif aids:
+        selling = f"{group}配有{'、'.join(aids)}。遇到卡住的地方，可以只看那一步，再自己接着试。"
+    elif len(levels)>1:
+        selling = f"{group}有{len(levels)}档难度，想轻松玩一会儿或者给自己出道难题都有对应的玩法。"
+    elif family=="解锁" and "魔方" in first:
+        selling = f"{group}把两种挑战放在了一起，拆装之外还能转动魔方、还原颜色。"
+    elif family=="解锁" and not many:
+        selling = f"{first}。可以记下每一步拆解的顺序，隔一会儿再试着独立复原。"
+    elif family=="印泥" and sizes:
+        selling = f"{group}标出了尺寸，盖章时可以给印面四周留些余量，边角也有地方蘸色。"
+    elif many:
+        selling = f"{group}有{len(specs)}款可选，包括{first}和{last}，各款单独计价。"
+    else:
+        selling = f"这款是{first}。" if group in first else f"{group}对应{first}。"
+    if many and "难度一" in levels:
+        guide = "初次尝试可以从难度一开始，玩过的再往上挑。"
+    elif many and sizes and len(sizes)>1:
+        guide = "先量一下手边常用的尺寸，再对照下面的规格。"
+    elif many:
+        guide = "看中哪一款，按下方的名称对照就好。"
+    else:
+        guide = ""
+    note = "留言告诉我想要的款式和数量就行。" if many else "想确认这款的细节，可以留言问我。"
+    return title,need,solution,selling+guide,note

@@ -16,7 +16,7 @@ class CopyReview(QWidget):
         left = QVBoxLayout()
         left.setSpacing(5)
         self.fields = []
-        for title, stretch in (("商品开场", 4), ("本组卖点", 5), ("交易提醒", 2)):
+        for title, stretch in (("商品标题与使用需求", 4), ("本组卖点与选款建议", 5), ("交易提醒", 2)):
             label = QLabel(title)
             label.setStyleSheet("color:#146856;font-weight:700" if stretch==4 else "font-weight:600")
             left.addWidget(label)

@@ -10,18 +10,20 @@ def pricing(job, fmt=sale_price):
 
 
 def assemble(job, fields):
-    title,question,guide,selling,note = fields
-    return f"{title}\n{question}\n{guide}\n\n{selling}\n\n{pricing(job)}\n\n{note}"
+    title,need,solution,selling,note = fields
+    return f"{title}\n{need}\n{solution}\n\n{selling}\n\n{pricing(job)}\n\n{note}"
+
+
+def listing_facts(job):
+    specs = [r["spec"] for r in job.get("members",[])]
+    if not specs:
+        return dict(source=job["title"],title=job["title"]+" "+job["variant"],specs=[job["variant"]])
+    return dict(source=job.get("snapshot",{}).get("title",""),title=job["title"],specs=specs)
 
 
 def compose(job):
-    if job.get("members"):
-        from .listing_copy import local_fields
-        return assemble(job,local_fields(job))
-    return (f"{job['title']} {job['variant']}\n"
-            "担心规格选错？\n请按下方规格和数量核对。\n\n"
-            f"本条对应{job['variant']}，需要其他款式请先询问。\n\n"
-            f"{pricing(job)}\n\n下单前请确认收货地区及所需规格。")
+    from .listing_copy import choose_style, local_fields
+    return assemble(job,local_fields(listing_facts(job),choose_style()))
 
 
 def review(job, text):

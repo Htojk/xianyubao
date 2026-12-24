@@ -1,8 +1,8 @@
 from .classify import groups
 from .cost import costs
 from .quotes import quote, sale_price
-from .copy import compose, assemble
-from .listing_copy import PROMPT, model_fields
+from .copy import assemble, listing_facts
+from .listing_copy import BASE_PROMPT, STYLES, choose_style, local_fields, model_fields
 
 
 def split(job, rows, shop, *, draft_only=False):
@@ -33,12 +33,13 @@ def split(job, rows, shop, *, draft_only=False):
 
 
 def draft(job,model):
-    facts = dict(source=job.get("snapshot",{}).get("title",""),
-                 title=job["title"],specs=[r["spec"] for r in job["members"]])
+    facts = listing_facts(job)
+    style = choose_style()
+    writer = "本地模板"
     try:
-        result=model.ask(PROMPT,facts)
+        result=model.ask(BASE_PROMPT+style+"。"+STYLES[style],facts)
         if result is not None:
-            return assemble(job,model_fields(result,facts)), "模型草稿"
+            return assemble(job,model_fields(result,facts)), "模型草稿 · "+style
     except (ValueError,KeyError,TypeError,IndexError):
-        return compose(job),"模型生成失败，已使用模板"
-    return compose(job),"本地模板"
+        writer="模型结果未通过，已使用模板"
+    return assemble(job,local_fields(facts,style)), writer+" · "+style
