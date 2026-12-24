@@ -231,6 +231,18 @@ def check(root,pw):
     assert final["step"]==19 and final["listing"]==link and jobs.is_bound("456"),final.get("error")
     assert not p.evaluate("!!window.published")
     print("OK: confirmed seller detail and saved mapping")
+    from xianyubao.workflow.reconcile import reconcile
+    pending=agent.find("p-1")
+    head="".join(pending["draft"].split())[:13]
+    row=f'<table><tr data-row-key="789"><td>{head}<br>商品ID<br>789</td><td>2099-01-01 01:02:03</td><td>下架</td></tr></table>'
+    b.ctx.route("**/*site=COMMONPRO*",lambda r:r.fulfill(body=row,content_type="text/html; charset=utf-8"))
+    b.ctx.route("https://www.goofish.com/item?id=789",lambda r:r.fulfill(
+        body="<pre>"+escape(pending["draft"])+"</pre>",content_type="text/html; charset=utf-8"))
+    b.pages["seller:p-1"].close()
+    assert reconcile(agent)==["p-1"]
+    assert agent.find("p-1")["step"]==19 and jobs.is_bound("789")
+    assert not reconcile(agent)
+    print("OK: automatic mapping, no repeated binding")
     win.close()
     jobs.db.close()
     chromium.close()

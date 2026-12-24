@@ -55,7 +55,7 @@ def summary(j,parent,index):
         return "发布账号  "+j.get("account","待确认")+"\n\n"+j.get("draft","")
     if index==5:
         return "\n".join(["已核实" if j.get("item") else "尚未取得明确结果",
-            "提交记录  "+j.get("attempt","—"),j.get("listing",""),*j.get("candidates",[])])
+            j.get("verification") or "提交记录  "+j.get("attempt","—"),j.get("listing",""),*j.get("candidates",[])])
     return j.get("listing","")+"\n"+j.get("url","")
 
 

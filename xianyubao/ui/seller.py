@@ -69,7 +69,7 @@ class SellerReview(QWidget):
         self.all=QPushButton("填写全部待填商品")
         self.all.setObjectName("primary")
         self.all.clicked.connect(lambda:self.start(True))
-        self.verify=QPushButton("已在闲鱼发布，核验结果")
+        self.verify=QPushButton("重新自动核验")
         self.verify.setObjectName("primary")
         self.verify.clicked.connect(self.verify_result)
         for button in (self.reset,self.one,self.all,self.verify):

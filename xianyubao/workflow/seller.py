@@ -39,7 +39,11 @@ def prepare_forms(agent,request):
         page=open_seller(b)
         b.pages["seller:"+key]=page
         data=plans[key]
-        record=dict(status="需核对",axis=data["axis"],stock=stock)
+        from datetime import datetime, timezone, timedelta
+        record=dict(status="需核对",axis=data["axis"],stock=stock,
+                    opened=datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S"))
+        if not (data.get("location") or {}).get("province"):
+            record["location_pending"] = True
         if data.get("missing"):
             record.update(missing=True,price=data["rows"][0]["price"])
         job=agent.save(job,10,seller=record)

@@ -208,6 +208,10 @@ def fill(browser,page,data):
             return fn()
         return browser.action(guarded)
     page.seller_stage="检查卖家登录和空表"
+    page.evaluate(r"""() => document.addEventListener('click', e => {
+        if (e.target.closest('button')?.innerText.replace(/\s/g,'') === '发布')
+            window.__xyListingClicked = true
+    }, true)""")
     editor=page.locator(EDITOR)
     try:
         editor.wait_for(timeout=12000)

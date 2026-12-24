@@ -4,7 +4,7 @@ from .preview import PhotoStrip
 from .copy_review import CopyReview
 from .progress import Progress, families, preferred
 from PySide6.QtWidgets import QListWidgetItem
-from PySide6.QtCore import QProcess, Qt, Signal
+from PySide6.QtCore import QProcess, Qt, Signal, QTimer
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
                                QListWidget, QPlainTextEdit, QSplitter,QLineEdit)
 
@@ -28,8 +28,13 @@ class Tasks(QWidget):
         self.copy_key=None
         self.editing=None
         self.proc = QProcess(self)
+        self.polling=False
+        self.monitor=QTimer(self,interval=6000)
+        self.monitor.timeout.connect(self.poll_seller)
+        self.monitor.start()
         self.proc.readyReadStandardOutput.connect(self.receive)
         self.proc.finished.connect(lambda: self.unlock("任务进程已退出，请刷新"))
+        self.proc.finished.connect(lambda: setattr(self,"polling",False))
         layout = QVBoxLayout(self)
         split = QSplitter()
         self.listing = QListWidget()
@@ -364,7 +369,7 @@ class Tasks(QWidget):
                 self.extra.setText("返回发布确认")
                 self.ok.setText("核验并记录货源")
                 self.editor.setPlaceholderText("粘贴已发布商品的完整闲鱼链接或商品 ID")
-                self.hint.setText("在工作台手动发布后，核对本人昵称和商品链接。详情与本组文案一致时自动记录货源。")
+                self.hint.setText("尚未自动匹配。可返回发布确认重新自动核验，或手动核对以下信息。")
         elif n==19:
             self.editor.setReadOnly(True)
         elif n in (2,3,4):
@@ -424,6 +429,13 @@ class Tasks(QWidget):
             self.send(dict(id=j["id"], rev=j["rev"], confirm=confirm,
                            text=self.editor.toPlainText()))
 
+    def poll_seller(self):
+        if self.busy or self.polling or self.proc.state()!=QProcess.Running:
+            return
+        if any(j.get("seller") and j["step"] in (10,17) for j in self.jobs):
+            self.polling=True
+            self.proc.write(b'{"action":"seller_poll"}\n')
+
     def send(self, req):
         self.refreshing = not req
         self.request=req.get("action")
@@ -451,6 +463,15 @@ class Tasks(QWidget):
     def receive(self):
         while self.proc.canReadLine():
             result = json.loads(bytes(self.proc.readLine()))
+            if result.get("poll"):
+                self.polling=False
+                if result["jobs"]:
+                    self.rebuild(result["jobs"],self.current().get("id"))
+                    self.loaded.emit(self.jobs)
+                    self.notice.emit("已核验闲鱼商品并记录货源")
+                elif result.get("warning"):
+                    self.notice.emit(result["warning"])
+                continue
             if "progress" in result:
                 self.setEnabled(True)
                 self.progress.seller.setEnabled(False)

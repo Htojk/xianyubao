@@ -27,6 +27,15 @@ def main():
             extra = {}
             try:
                 req = json.loads(line)
+                if req.get("action")=="seller_poll":
+                    from ..workflow.reconcile import reconcile
+                    try:
+                        saved=reconcile(agent)
+                        print(json.dumps(dict(poll=True,jobs=jobs.all() if saved else [])),flush=True)
+                    except Exception as exc:
+                        print(json.dumps(dict(poll=True,jobs=[],warning=str(exc) if isinstance(exc,ValueError)
+                                              else "自动核验未完成，可在发布确认重试")),flush=True)
+                    continue
                 jobs.sync()
                 if req.get("action") in ("save","test"):
                     extra["model_notice"]=True
@@ -47,6 +56,15 @@ def main():
                     from ..adapters.seller import open_seller
                     open_seller(browser)
                     message="已进入闲鱼商品发布页，请核对卖家账号。"
+                elif req.get("action")=="seller_verify":
+                    from ..workflow.reconcile import reconcile
+                    job=agent.find(req["id"])
+                    if job["rev"]!=req["rev"]:
+                        raise ValueError("请刷新任务")
+                    if not reconcile(agent,job["id"]):
+                        if job["step"]==10:
+                            agent.run(job["id"],req)
+                        message="未找到唯一匹配的在售商品，请核对工作台，稍后重试。"
                 elif req.get("action")=="seller_description":
                     from ..adapters.seller import repair_description
                     job=agent.find(req["id"])
