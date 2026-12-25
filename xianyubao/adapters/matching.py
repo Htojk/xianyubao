@@ -43,6 +43,21 @@ def distance(a,b):
     return max(color) + shape
 
 
+def single_gallery(snap, assets, root, refs):
+    # A detail or lifestyle shot need not resemble the SKU thumbnail.
+    used = list(refs.values())
+    for url in snap.get("gallery",[]):
+        path = lookup(snap,root,url)
+        if not path or not (sig:=describe(path)):
+            continue
+        if any(distance(sig,previous)<5 for previous in used):
+            continue
+        assets.append(dict(spec="",role="附图" if used else "商品主图",url=url,path=path))
+        used.append(sig)
+        if len(used)>=6:
+            break
+
+
 def choose(snap, members, assets, root):
     refs = {}
     for item in assets:
@@ -51,7 +66,10 @@ def choose(snap, members, assets, root):
         else:
             item.pop("path",None)
     assets.sort(key=lambda a: -refs[a["path"]][2] if a.get("path") else 1)
-    if len(refs)>=9:
+    if single_offer(snap,members):
+        single_gallery(snap,assets,root,refs)
+        return
+    if not refs or len(refs)>=9:
         return
     specs = snap.get("spec_images",{})
     excluded = {image_id(u) for u in specs.values() if u}
@@ -76,10 +94,6 @@ def choose(snap, members, assets, root):
         path = lookup(snap,root,url)
         if not path or not (sig:=describe(path)):
             continue
-        if not refs:
-            if single_offer(snap,members):
-                assets.append(dict(spec="",role="商品主图",url=url,path=path))
-            return
         # Reject near-copies, flat images, weak matches and ambiguous ownership.
         if not sig[1].getbbox():
             continue

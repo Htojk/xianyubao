@@ -65,7 +65,7 @@ def cached_job(job, root):
 
 
 def draft_materials(job, root):
-    from ..domain.materials import select
+    from ..domain.materials import select, single_offer
     from .matching import lookup, choose
     snap = job["snapshot"]
     assets, warnings = select(snap, job["members"])
@@ -79,6 +79,8 @@ def draft_materials(job, root):
     paths = list(dict.fromkeys(a["path"] for a in assets if a.get("path")))[:9]
     if not paths:
         warnings.append("无法确定本组主图，请手动选图")
+    elif single_offer(snap,job["members"]):
+        warnings.append(f"单款货源 · 去重后选用 {len(paths)} 张，第一张为主图")
     elif len(paths)==1:
         warnings.append("仅使用 1 张图片，不补充不确定的附图")
     if any(a.get("url") and not a.get("path") for a in assets):

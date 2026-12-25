@@ -34,6 +34,33 @@ class LocalMatching(TestCase):
         self.picture("same","red")
         self.assertEqual(self.selected(),["r"])
 
+    def test_single_offer_keeps_distinct_gallery_views_in_order(self):
+        self.snap.update(specs=["红"],spec_images={"红":"r"})
+        self.picture("duplicate","red")
+        for color in ("green","yellow","orange","black","purple","pink"):
+            self.picture(color,color)
+        self.snap["gallery"].remove("r")
+        self.snap["gallery"].append("r")
+        self.assertEqual(self.selected(),["r","b","green","yellow","orange","black"])
+
+    def test_single_offer_without_spec_uses_carousel(self):
+        self.snap.update(specs=["红"],spec_images={})
+        self.picture("copy","blue",size=400)
+        self.picture("detail","green")
+        result=draft_materials(self.job,self.root)
+        photos=[a for a in result["materials"] if a.get("path")]
+        self.assertEqual([a["url"] for a in photos],["r","b","detail"])
+        self.assertEqual(photos[0]["role"],"商品主图")
+
+    def test_single_group_from_multi_offer_keeps_guard_even_without_other_image(self):
+        self.snap.update(specs=["红","蓝"],spec_images={"红":"r"})
+        self.assertEqual(self.selected(),["r"])
+
+    def test_single_offer_with_one_distinct_image(self):
+        self.snap.update(specs=["红"],spec_images={"红":"r"},gallery=["r"])
+        self.picture("copy","red")
+        self.assertEqual(self.selected(),["r"])
+
     def test_competition(self):
         self.picture("extra","#ea0000")
         self.picture("copy","#ea0000")
