@@ -136,7 +136,11 @@ def check(root,pw):
         for name in subset:
             ix=names.index(name)
             file=gallery/(str(ix)*64+".png")
-            Image.new("RGB",(100,100),["yellow","green","red"][ix]).save(file)
+            if ix==1:
+                file=file.with_suffix(".jpg")
+                Image.new("RGB",(96,96),"green").save(file)
+            else:
+                Image.new("RGB",(100,100),["yellow","green","red"][ix]).save(file)
             assets.append(dict(spec=name,path=str(file)))
             rows.append(dict(spec=name,stock="12",sale=1290+ix*100))
         if i==2:
@@ -175,6 +179,14 @@ def check(root,pw):
         p=b.pages["seller:"+k]
         assert p.url==URL and not p.evaluate("!!window.published")
         assert p.evaluate("window.entries")==1
+        for field in p.locator("input[type=file]").all():
+            assert field.evaluate("""async el => {
+                for (const file of el.files) {
+                    const img=await createImageBitmap(file)
+                    if (file.type!=='image/jpeg' || img.width!==96 || img.height!==96) return false
+                }
+                return true
+            }""")
     bare=b.pages["seller:p-2"]
     assert bare.locator("#spec").is_hidden() and not bare.locator("tr").count()
     assert bare.locator("#single input").first.input_value()=="12.9"

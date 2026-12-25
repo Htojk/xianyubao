@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QDialog, QGraphicsScene, QGraphicsView, QHBoxLayo
     QStyleOptionViewItem, QVBoxLayout)
 
 from ..domain.materials import image_id
+from ..adapters.photos import cache_path
 
 
 def spec_paths(snap):
@@ -20,7 +21,7 @@ def spec_paths(snap):
         for folder, key in (("gallery",gallery.get(image_id(url))),
                             ("thumbs",snap.get("thumbnails", {}).get(url))):
             if key and re.fullmatch("[0-9a-f]{64}",key):
-                path = root / folder / (key + ".png")
+                path = cache_path(root / folder, key)
                 if path.is_file():
                     result[spec] = str(path)
                     break

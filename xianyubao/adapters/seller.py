@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeout
 from ..domain.cost import cents
+from .photos import upload_image
 
 URL="https://seller.goofish.com/?site=COMMONPRO#/seller-item/publish"
 EDITOR='[contenteditable="true"][class*="editor"]:visible'
@@ -84,7 +85,7 @@ def validate_files(data,root):
     for value in set(data["photos"]+[r["image"] for r in data["rows"]]):
         p=Path(value).resolve()
         if (p.parent not in (root.resolve()/"gallery",root.resolve()/"thumbs")
-                or not re.fullmatch("[a-f0-9]{64}\\.png",p.name) or not p.is_file()):
+                or not re.fullmatch(r"[a-f0-9]{64}\.(png|jpg)",p.name) or not p.is_file()):
             raise ValueError("规格图片未缓存或路径不属于本地素材，请重新采集")
 
 
@@ -229,10 +230,10 @@ def fill(browser,page,data):
     page.seller_stage="上传主图"
     file=gallery.locator(UPLOAD)
     if file.evaluate("e=>e.multiple"):
-        action(lambda:file.set_input_files(data["photos"]))
+        action(lambda:file.set_input_files([upload_image(p) for p in data["photos"]]))
     else:
         for i,path in enumerate(data["photos"]):
-            action(lambda:file.set_input_files(path))
+            action(lambda:file.set_input_files(upload_image(path)))
             wait_images(gallery,i+1)
     wait_images(gallery,len(data["photos"]))
     page.seller_stage="填写宝贝描述"
@@ -279,7 +280,7 @@ def fill(browser,page,data):
             upload.wait_for(state="attached")
             if field.input_value()!=row["label"]:
                 raise ValueError("规格名称过长或被平台修改，请检查")
-            action(lambda:upload.set_input_files(row["image"]))
+            action(lambda:upload.set_input_files(upload_image(row["image"])))
             wait_images(box,1)
     def inputs(row):
         if len(rows)==1:

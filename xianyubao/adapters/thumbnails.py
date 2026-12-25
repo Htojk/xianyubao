@@ -3,7 +3,8 @@ from collections import OrderedDict
 from hashlib import sha256
 from io import BytesIO
 
-from PIL import Image, ImageOps
+from PIL import Image
+from .photos import cache_path, cropped_jpeg
 from playwright.sync_api import Error
 
 
@@ -34,13 +35,13 @@ def cache(page, urls, root, *, gallery=False):
             key = sha256(data).hexdigest()
             folder = root / ("gallery" if gallery else "thumbs")
             folder.mkdir(exist_ok=True)
-            path = folder / (key + ".png")
+            path = cache_path(folder, key)
             if not path.exists():
                 with Image.open(BytesIO(data)) as im:
                     if im.width * im.height > 16_000_000:
                         continue
                     im.thumbnail((1600, 1600) if gallery else (280, 280))
-                    ImageOps.exif_transpose(im).convert("RGBA").save(path)
+                    path.write_bytes(cropped_jpeg(im))
             saved[url] = key
         except (Error, OSError, ValueError, Image.DecompressionBombError, SyntaxError):
             continue

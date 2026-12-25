@@ -5,6 +5,41 @@ from urllib.parse import urlsplit
 from PIL import Image, ImageOps
 
 
+def cache_path(folder, key):
+    # PNG files predate cropping. Reuse them when the same offer is captured again.
+    jpeg = folder / (key + ".jpg")
+    legacy = folder / (key + ".png")
+    return legacy if not jpeg.is_file() and legacy.is_file() else jpeg
+
+
+def cropped_jpeg(im):
+    pic = ImageOps.exif_transpose(im)
+    if pic.has_transparency_data:
+        rgba = pic.convert("RGBA")
+        pic = Image.new("RGB", rgba.size, "white")
+        pic.paste(rgba, mask=rgba.getchannel("A"))
+    else:
+        pic = pic.convert("RGB")
+    x, y = round(pic.width*.015), round(pic.height*.015)
+    pic = pic.crop((x,y,pic.width-x,pic.height-y))
+    buf = BytesIO()
+    pic.save(buf, "JPEG", quality=94)
+    return buf.getvalue()
+
+
+def upload_image(value):
+    path = Path(value)
+    try:
+        if path.suffix == ".jpg":
+            content = path.read_bytes()
+        else:
+            with Image.open(path) as im:
+                content = cropped_jpeg(im)
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise ValueError("图片缓存无法读取，请重新采集") from exc
+    return dict(name=path.stem+".jpg", mimeType="image/jpeg", buffer=content)
+
+
 def cached_job(job, root):
     """Read-only view of the saved draft with missing local files marked."""
     assets = [dict(a) for a in job.get("materials", [])]
@@ -21,7 +56,7 @@ def cached_job(job, root):
             key = snap.get("gallery_cache", {}).get(url, "")
             if image_id(url) in excluded or not re.fullmatch("[0-9a-f]{64}", key):
                 continue
-            path = root / "gallery" / (key + ".png")
+            path = cache_path(root / "gallery", key)
             if path.is_file():
                 assets.append(dict(spec="", path=str(path), url=url, role="宣传图"))
                 break
@@ -41,7 +76,7 @@ def draft_materials(job, root):
             key = snap.get(mapping, {}).get(url, "")
             if not re.fullmatch("[0-9a-f]{64}",key):
                 continue
-            path = root / folder / (key + ".png")
+            path = cache_path(root / folder, key)
             if path.is_file():
                 asset.update(path=str(path), thumbnail=folder=="thumbs")
                 paths.append(str(path))
@@ -74,7 +109,9 @@ def prepare(text, browser, root):
             path = Path(line)
             if not path.is_absolute() or path.suffix.lower() not in (".png",".jpg",".jpeg",".webp"):
                 raise ValueError("请使用本地图片完整路径或商品图片链接")
-            if path.parent == root and path.exists():
+            cached = (path.parent in (root.parent/"gallery",root.parent/"thumbs")
+                      and path.suffix==".jpg" and len(path.stem)==64)
+            if (path.parent == root or cached) and path.is_file():
                 if str(path) not in paths:
                     paths.append(str(path))
                 if len(paths) == 9:
@@ -84,13 +121,9 @@ def prepare(text, browser, root):
         with Image.open(BytesIO(raw)) as im:
             if min(im.size) < 100 or im.width * im.height > 30000000:
                 raise ValueError("图片尺寸异常，请更换")
-            pic = ImageOps.exif_transpose(im).convert("RGB")
-            x, y = round(pic.width*.015), round(pic.height*.015)
-            pic = pic.crop((x,y,pic.width-x,pic.height-y))
-            buf = BytesIO()
-            pic.save(buf, "JPEG", quality=94)
-        dest = root / (sha256(buf.getvalue()).hexdigest()+".jpg")
-        dest.write_bytes(buf.getvalue())
+            content = cropped_jpeg(im)
+        dest = root / (sha256(content).hexdigest()+".jpg")
+        dest.write_bytes(content)
         if str(dest) not in paths:
             paths.append(str(dest))
         if len(paths) == 9:
