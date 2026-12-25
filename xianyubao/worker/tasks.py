@@ -1,6 +1,8 @@
 import json
 import os
 import sys
+from queue import Empty, Queue
+from threading import Thread
 from pathlib import Path
 
 for key in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING"):
@@ -13,6 +15,36 @@ from ..workflow.steps import advance
 from ..workflow.agent import Agent
 
 
+def commands(browser):
+    # Only stdin may cross threads. Playwright's sync dispatcher belongs to
+    # this thread and must keep draining events while a human browses.
+    incoming=Queue()
+    def read():
+        try:
+            for line in sys.stdin.buffer:
+                incoming.put(line)
+        finally:
+            incoming.put(None)
+    Thread(target=read,daemon=True).start()
+    while True:
+        if browser.ctx and browser.ctx.pages:
+            from playwright.sync_api import Error
+            try:
+                line=incoming.get_nowait()
+            except Empty:
+                try:
+                    browser.ctx.pages[0].wait_for_timeout(100)
+                except Error:
+                    if not browser.ctx.browser or not browser.ctx.browser.is_connected():
+                        browser.close()
+                continue
+        else:
+            line=incoming.get()
+        if line is None:
+            return
+        yield line
+
+
 def main():
     jobs = Jobs(Path(os.environ["LOCALAPPDATA"]) / "XianhuoTai")
     browser = Browser(jobs.root)
@@ -23,7 +55,7 @@ def main():
         print(json.dumps(dict(progress=n,key=key,jobs=jobs.all())),flush=True)
     agent=Agent(jobs,browser,model,progress)
     try:
-        for line in sys.stdin.buffer:
+        for line in commands(browser):
             message = ""
             req = {}
             extra = {}

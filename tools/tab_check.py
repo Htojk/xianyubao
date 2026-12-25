@@ -14,8 +14,15 @@ class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         body = b""
         if self.path == "/":
-            body = b"""<a target="_blank" href="/detail">item</a>
-                <script>setTimeout(()=>document.querySelector('a').click(),900)</script>"""
+            body = b"""<a onclick="const tab=window.open('about:blank');setTimeout(()=>tab.location='/detail',100)">item</a>
+                <script>setTimeout(()=>{
+                    for (let n=0;n<100;n++) {
+                        let frame=document.createElement('iframe');
+                        frame.srcdoc='content'+n;
+                        document.body.appendChild(frame);
+                    }
+                    setTimeout(()=>document.querySelector('a').click(),1200);
+                },500)</script>"""
         elif self.path == "/detail":
             body = b"<script>fetch('/rendered')</script>"
         elif self.path == "/rendered":
