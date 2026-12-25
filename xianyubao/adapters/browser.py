@@ -5,6 +5,50 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+# A sized popup is a separate HWND outside the embedded Chromium frame.
+OFFER_TABS = r"""(() => {
+    if (!/(^|\.)1688\.com$/.test(location.hostname)) return;
+    const open = window.open;
+    const listing = /^(www|s|search)\.1688\.com$/.test(location.hostname) &&
+        window === window.top;
+    const offer = url => url.protocol === 'https:' && url.hostname === 'detail.1688.com'
+        && /^\/offer\/\d+\.html$/.test(url.pathname);
+    let direct = false;
+    if (listing) window.addEventListener('click', e => {
+        direct = e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+        setTimeout(() => { direct = false; }, 0);
+        if (!direct || e.target.closest?.('button,input,textarea,select,[role="button"]')) return;
+        const link = e.target.closest?.('a[href]');
+        const card = e.target.closest?.('[data-offer-id],[data-offerid]');
+        const id = card?.getAttribute('data-offer-id') || card?.getAttribute('data-offerid');
+        let href = link?.getAttribute('href');
+        if ((!href || href === '#' || href === 'javascript:void(0)') && /^[1-9]\d{5,19}$/.test(id))
+            href = 'https://detail.1688.com/offer/' + id + '.html';
+        if (!href || link?.hasAttribute('download')) return;
+        let dest;
+        try { dest = new URL(href,location.href); } catch { return; }
+        if (!offer(dest)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        location.assign(dest.href);
+    },true);
+    window.open = function(url, target, features) {
+        let dest;
+        try { dest = new URL(url, location.href); }
+        catch { return open.apply(this, arguments); }
+        if (!offer(dest) || ['_self','_parent','_top'].includes(target))
+            return open.apply(this, arguments);
+        if (direct) {
+            location.assign(dest.href);
+            return null;
+        }
+        const flags = String(features || '').split(',').map(x=>x.trim())
+            .filter(x=>/^(noopener|noreferrer|attributionsrc)(=|$)/i.test(x));
+        return open.call(window, dest.href, '_blank', flags.join(','));
+    };
+})();"""
+
+
 class Browser:
     def __init__(self, root, clock=time.monotonic, sleep=time.sleep):
         self.root, self.clock, self.sleep = root, clock, sleep
@@ -77,6 +121,8 @@ class Browser:
                     self.root / "profile", executable_path=executable,
                     headless=False, no_viewport=True,
                     args=["--window-position=-24000,-24000"] if self.window_ready else [])
+                if self.window_ready:
+                    self.ctx.add_init_script(script=OFFER_TABS)
             except Exception as exc:
                 self.close()
                 raise ValueError("专用浏览器启动失败。请先退出其他版本的闲鱼宝，再检查浏览器文件是否完整。") from exc

@@ -58,8 +58,8 @@ def check():
             panel.switch()
             assert get_parent(child.hwnd)==int(panel.host.winId())
             win.raise_()
-            QTest.qWait(1200)
-            app.primaryScreen().grabWindow(0,win.x()+30,win.y()+60,850,380).save("build/embed.png")
+            worker.write(b"product\n")
+            assert read()==b"embedded product", "product opened outside the embedded browser"
             print("OK: input, resize, navigation, second tab, release and reattach")
         finally:
             win.close()
@@ -75,6 +75,37 @@ if __name__=="__main__" and len(sys.argv)>1:
     assert p.locator("#sku").input_value()=="ABC"
     print("input",flush=True)
     for line in sys.stdin:
+        if line.strip()=="product":
+            def window_id(tab):
+                session=b.ctx.new_cdp_session(tab)
+                try:
+                    return session.send("Browser.getWindowForTarget")["windowId"]
+                finally:
+                    session.detach()
+            def fixture(route):
+                route.fulfill(content_type="text/html",body="""<div data-offer-id="123456789" onclick="window.open('about:blank')">card</div>
+                    <a href="https://detail.1688.com/offer/456.html?sku=1" target="_blank">detail</a>
+                    <button onclick="window.open(
+                    'https://detail.1688.com/offer/123.html','_blank','width=900,height=700')">item</button>""")
+            b.ctx.route("**/*",fixture)
+            p.goto("https://s.1688.com/selloffer/offer_search.htm")
+            for tag,tail in (("div","123456789.html"),("a","456.html?sku=1")):
+                count=len(b.ctx.pages)
+                p.locator(tag).click()
+                p.wait_for_url("https://detail.1688.com/offer/"+tail,timeout=5000)
+                assert len(b.ctx.pages)==count
+                p.go_back()
+            p.locator("button").click()
+            p.wait_for_url("https://detail.1688.com/offer/123.html",timeout=5000)
+            p.go_back()
+            with p.expect_popup(timeout=5000) as popup:
+                p.locator("button").click(modifiers=["Control"])
+            detail=popup.value
+            detail.wait_for_load_state()
+            assert detail.url=="https://detail.1688.com/offer/123.html"
+            embedded=window_id(detail)==window_id(p) and detail.evaluate("!document.hidden")
+            print("embedded product" if embedded else "external popup",flush=True)
+            continue
         p=b.open("data:text/html,<h1>second</h1>")
         print(p.locator("h1").inner_text(),flush=True)
     b.close()
