@@ -30,6 +30,10 @@ class SellerReview(QWidget):
         line=QHBoxLayout()
         self.axis=QComboBox()
         self.axis.setEditable(True)
+        self.axis.setMinimumContentsLength(7)
+        self.axis.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.axis.setInsertPolicy(QComboBox.NoInsert)
+        self.axis.setToolTip("可输入自定义规格名称，最多 4 个字。下方各款规格值不受此限制。")
         self.axis.addItems(["颜色","款式","尺码","容量","大小","份数","总量","高度"])
         self.axis.currentTextChanged.connect(self.axis_changed)
         self.stock=QSpinBox()
@@ -38,7 +42,7 @@ class SellerReview(QWidget):
         login=QPushButton("登录卖家工作台")
         login.clicked.connect(lambda:self.task.send(dict(action="seller_login")))
         self.stock_label=QLabel("每款库存")
-        for widget in (QLabel("规格类型"),self.axis,self.stock_label,self.stock):
+        for widget in (QLabel("规格名（可填1–4字）"),self.axis,self.stock_label,self.stock):
             line.addWidget(widget)
         line.addStretch()
         self.repair=QPushButton("补填描述")
@@ -78,6 +82,7 @@ class SellerReview(QWidget):
 
     def axis_changed(self,value):
         self.axes[self.job["id"]]=value.strip()
+        self.axis.setStyleSheet("border:1px solid #dc2626" if len(value.strip())>4 else "")
 
     def load(self,job,rows):
         self.stock.setValue(DEFAULT_STOCK)
@@ -95,6 +100,7 @@ class SellerReview(QWidget):
         self.stock.setEnabled(not rec or bool(self.pending))
         self.axis.blockSignals(True)
         self.axis.setCurrentText("无规格" if missing else rec.get("axis") or self.axes.get(job["id"],axis))
+        self.axis.setStyleSheet("border:1px solid #dc2626" if len(self.axis.currentText().strip())>4 else "")
         self.axis.blockSignals(False)
         self.axis.setEnabled(not missing and not rec and len(labels)>1)
         self.title.setText(f"计划 {len(self.family)} 条商品链接   ·   {rec.get('status','待填写')}   ·   "+job["draft"].splitlines()[0][:55])

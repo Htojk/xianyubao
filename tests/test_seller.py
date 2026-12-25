@@ -38,6 +38,20 @@ class Seller(TestCase):
         self.j["snapshot"]["dimensions"]["绿色 / 25g"][0][1]="升级款"
         self.assertEqual(len(set(options(self.j)[1])),2)
 
+    def test_custom_axis_only_limits_name(self):
+        names=["中号21厘米","特大号29厘米"]
+        dims=self.j["snapshot"]["dimensions"]={s:[["棋盘规格",n]]
+            for s,n in zip(self.j["snapshot"]["specs"],names)}
+        self.assertEqual(options(self.j),("棋盘规格",names))
+        data=plan(self.j," 棋盘尺寸 ")
+        self.assertEqual(data["axis"],"棋盘尺寸")
+        self.assertEqual([row["label"] for row in data["rows"]],names)
+        with self.assertRaisesRegex(ValueError,"最多 4"):
+            plan(self.j,"折叠棋盘尺寸")
+        for row in dims.values():
+            row[0][0]="折叠棋盘尺寸"
+        self.assertEqual(options(self.j),("款式",names))
+
     def test_missing_spec_uses_one_listing(self):
         self.j["materials"].pop()
         self.j["materials"].append(dict(spec="",path="poster"))

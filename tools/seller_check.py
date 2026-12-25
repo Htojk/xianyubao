@@ -21,7 +21,8 @@ HTML="""<style>[contenteditable]{white-space:pre-wrap}img{height:50px;width:50px
  oninput="meterText.innerText=this.innerText.length+'/1500'"></div><span id="meterText">0/1500</span></div>
 <button id="add" onclick="spec.hidden=false">添加规格类型</button>
 <div hidden id="spec">
-<input id="itemProperties_0_propertyName" type="search">
+<input id="itemProperties_0_propertyName" type="search"
+ onkeydown="if(event.key==='Enter'){window.axis=this.value;more()}">
 <div class="ant-select-item-option" onclick="more()">颜色</div>
 <button id="itemProperties_0_supportImage" aria-checked="true"></button>
 <div id="values"></div></div>
@@ -46,7 +47,7 @@ function more(){
  const box=document.createElement('div')
  const field=document.createElement('input')
  field.id='itemProperties_0_propertyValues_'+values.children.length+'_propertyValue'
- field.placeholder='请输入具体的颜色'
+ field.placeholder='请输入具体的'+(window.axis||'颜色')
  box.append(field)
  values.append(box)
  field.onchange=()=>{
@@ -114,12 +115,71 @@ def address_check(browser):
     page.close()
 
 
+def axis_checks(ctx):
+    from xianyubao.adapters.seller_axis import select_axis
+    p=ctx.new_page()
+    for body in (
+        '''<input id="customName"><button onclick="window.axis=customName.value;more()">添加</button>''',
+        '<button onclick="window.axis=\'棋盘规格\';more()">新增「棋盘规格」</button>',
+        '''<button onclick="this.nextElementSibling.hidden=false">自定义</button>
+           <div hidden><input id="customName">
+           <button onclick="window.axis=customName.value;more()">确定</button></div>''',
+    ):
+        p.set_content(HTML+'<div class="ant-select-dropdown">'+body+'</div>')
+        p.locator("#add").click()
+        select_axis(p,"棋盘规格",lambda fn:fn())
+        assert p.evaluate("window.axis")== "棋盘规格" and not p.evaluate("!!window.published")
+    p.set_content(HTML.replace("window.axis=this.value","window.axis='错误'"))
+    p.locator("#add").click()
+    try:
+        select_axis(p,"棋盘规格",lambda fn:fn())
+    except ValueError as exc:
+        assert "回读" in str(exc)
+    else:
+        raise AssertionError("wrong property accepted")
+    p.close()
+
+
+def grouped_check(ctx,root):
+    from xianyubao.ui.review import SplitReview
+    from xianyubao.domain.sale import split
+    from xianyubao.domain.copy import pricing
+    from xianyubao.domain.seller import plan
+    from xianyubao.adapters.seller import fill,open_seller
+    specs=["中号21厘米","大号25厘米","特大29厘米"]
+    snap=dict(specs=specs,dimensions={s:[["棋盘规格",s]] for s in specs})
+    rows=[dict(group="棋盘" if not i else "其他",spec=s,price=str(i+5),minimum="1",
+               stock="18",shipping="1") for i,s in enumerate(specs)]
+    review=SplitReview()
+    review.load(dict(step=5,snapshot=snap,proposal=rows))
+    review.tree.moved.emit([1,2],"棋盘")
+    products=split(dict(snapshot=snap),review.values(),"店")["products"]
+    assert list(products)==["棋盘"]
+    path=root/"board.png"
+    Image.new("RGB",(140,140),"orange").save(path)
+    job=dict(products["棋盘"],step=10,parent="p",snapshot=snap,
+             materials=[dict(spec=s,path=str(path)) for s in specs])
+    job["draft"]="棋盘\n\n"+pricing(job)
+    data=plan(job)
+    assert data["axis"]=="棋盘规格" and len(data["photos"])==1
+    assert [r["label"] for r in data["rows"]]==specs
+    browser=Browser(root,sleep=lambda _:None)
+    browser.ctx=ctx
+    page=open_seller(browser)
+    assert fill(browser,page,data)==3
+    assert page.evaluate("window.axis")=="棋盘规格" and not page.evaluate("!!window.published")
+    page.close()
+    review.close()
+    print("OK: regrouped three sizes, custom property, per-SKU prices and stock")
+
+
 def check(root,pw):
     b=Browser(root,sleep=lambda _:None)
     chromium=pw.chromium.launch(executable_path=os.getenv("XIANYUBAO_CHROMIUM"))
     b.ctx=chromium.new_context(service_workers="block")
     b.ctx.route("**/*",lambda route:route.fulfill(body=HTML,content_type="text/html; charset=utf-8"))
     login_checks(b)
+    axis_checks(b.ctx)
     address_check(b)
     jobs=Jobs(root)
     agent=Agent(jobs,b,None)
@@ -153,6 +213,7 @@ def check(root,pw):
         jobs.add(child)
     jobs.db.commit()
     app=QApplication.instance() or QApplication([])
+    grouped_check(b.ctx,root)
     win=Desktop(load=False)
     from xianyubao.ui.photo_edit import PhotoEditor
     j=agent.find("p-0")
@@ -170,10 +231,15 @@ def check(root,pw):
     win.tasks.progress.buttons[4].click()
     panel=win.tasks.progress.seller
     assert panel.table.rowCount()==2 and panel.axis.currentText()=="颜色"
+    panel.axis.setEditText("自定义款式")
+    panel.start(False)
+    assert "最多 4" in panel.note.text()
+    panel.axis.setEditText("图案样式")
     panel.load(agent.find("p-2"),jobs.all())
     assert not panel.axis.isEnabled() and panel.axis.currentText()=="无规格"
     assert "¥12.9" in panel.note.text() and "整条" in panel.stock_label.text()
     panel.load(agent.find("p-0"),jobs.all())
+    assert panel.axis.currentText()=="图案样式"
     requests=[]
     win.tasks.send=requests.append
     from PySide6.QtWidgets import QMessageBox
@@ -205,6 +271,7 @@ def check(root,pw):
     assert "绿色" in bare.locator("#copy").inner_text()
     assert agent.find("p-2")["seller"]["missing"]
     p=b.pages["seller:p-0"]
+    assert p.evaluate("window.axis")=="图案样式"
     assert p.locator('input[type=file]').first.evaluate(
         'el=>el.files.length===1 && el.files[0].name.startsWith("1")')
     assert b.pages["seller:p-1"].locator('input[type=file]').first.evaluate('el=>el.files.length')==1

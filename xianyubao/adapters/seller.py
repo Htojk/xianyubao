@@ -5,12 +5,11 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeout
 from ..domain.cost import cents
 from .photos import upload_image
+from .seller_axis import PROP, VALUES, select_axis
 
 URL="https://seller.goofish.com/?site=COMMONPRO#/seller-item/publish"
 EDITOR='[contenteditable="true"][class*="editor"]:visible'
 UPLOAD='input[type=file][accept*="image"]'
-PROP="#itemProperties_0_propertyName"
-VALUES='input[id^="itemProperties_0_propertyValues_"][id$="_propertyValue"]'
 TABLE='tr.ant-table-row:visible'
 
 
@@ -245,22 +244,7 @@ def fill(browser,page,data):
         action(page.locator("button").filter(has_text="添加规格类型").click)
         axis=data["axis"]
         page.seller_stage="选择规格类型 "+axis
-        selector=page.locator(PROP)
-        action(selector.click)
-        if selector.is_editable():
-            action(lambda:selector.fill(axis))
-        option=page.locator(".ant-select-item-option:visible").filter(has_text=re.compile("^"+re.escape(axis)+"$"))
-        # Ant Design may render only the visible slice of its option list.
-        if not selector.is_editable():
-            for _ in range(24):
-                if option.count():
-                    break
-                action(lambda:selector.press("ArrowDown"))
-        try:
-            option.wait_for(timeout=3000)
-            action(option.click)
-        except PlaywrightTimeout:
-            raise ValueError(f"工作台未找到规格类型「{axis}」，请核对可用选项") from None
+        select_axis(page,axis,action)
         switch=page.locator("#itemProperties_0_supportImage")
         switch.wait_for()
         if switch.get_attribute("aria-checked")!="true":
@@ -271,7 +255,7 @@ def fill(browser,page,data):
             page.seller_stage=f"填写规格和图片 {i+1}/{len(rows)} · {row['label']}"
             field=page.locator(VALUES).nth(i)
             field.wait_for()
-            if field.input_value() or axis not in (field.get_attribute("placeholder") or ""):
+            if field.input_value():
                 raise ValueError("规格类型或已有规格值不符，请核对工作台")
             action(lambda:field.fill(row["label"]))
             action(field.blur)

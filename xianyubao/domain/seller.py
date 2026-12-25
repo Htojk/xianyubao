@@ -6,6 +6,13 @@ from .materials import image_id
 from .location import label as location_label
 
 
+def axis_name(value, default):
+    name=value.strip() or default
+    if len(name)>4 or not name.isprintable():
+        raise ValueError("规格名称最多 4 个字，请在发布确认中修改")
+    return name
+
+
 def options(job):
     members=job["members"]
     snap=job["snapshot"]
@@ -16,7 +23,10 @@ def options(job):
         if len(changing)==1:
             i=changing[0]
             axis=axes[0][i][0].strip(" ：:")
-            return {"颜色分类":"颜色","色号":"颜色","花色":"颜色","尺寸":"大小"}.get(axis,axis or "款式"),[r[i][1] for r in axes]
+            name={"颜色分类":"颜色","色号":"颜色","花色":"颜色","尺寸":"大小"}.get(axis,axis)
+            labels=[r[i][1].strip() for r in axes]
+            if all(labels) and len(set(labels))==len(specs):
+                return (name if name and len(name)<=4 and name.isprintable() else "款式"),labels
     parts=[s.partition(" / ") for s in specs]
     labels=specs
     if all(p[1] for p in parts) and len({p[2] for p in parts})==1:
@@ -76,7 +86,7 @@ def plan(job, axis="", stock=DEFAULT_STOCK):
                     location=location_for_snapshot(job["snapshot"]))
     if len(set(labels))!=len(labels) or any(not s.strip() for s in labels):
         raise ValueError("规格值重复或为空，请核对原规格")
-    return dict(axis=axis.strip() or kind,rows=rows,photos=photos,body=draft,
+    return dict(axis=axis_name(axis,kind),rows=rows,photos=photos,body=draft,
                 location=location_for_snapshot(job["snapshot"]))
 
 
