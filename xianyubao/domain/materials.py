@@ -26,6 +26,6 @@ def select(snap, members):
     return assets, warnings
 
 
-def single_offer(snap, members):
+def whole_offer(snap, members):
     known = set(snap.get("specs", [])) | set(snap.get("spec_images", {})) | set(snap.get("offers", {}))
-    return len(members)==1 and not known.difference({members[0]["spec"]})
+    return bool(members) and known.issubset({m["spec"] for m in members})

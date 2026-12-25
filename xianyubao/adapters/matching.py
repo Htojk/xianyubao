@@ -1,10 +1,11 @@
-"""Conservative local matching of gallery images against all SKU references."""
+"""Select listing photos by SKU membership and exact identity."""
+from hashlib import sha256
 from functools import lru_cache
 from pathlib import Path
 import re
 
-from PIL import Image, ImageChops, ImageFilter, ImageStat
-from ..domain.materials import image_id, select, single_offer
+from PIL import Image, ImageFilter, ImageStat
+from ..domain.materials import image_id, whole_offer
 from .photos import cache_path
 
 
@@ -27,7 +28,7 @@ def signature(path, modified):
     edges = gray.filter(ImageFilter.FIND_EDGES).crop((1,1,63,63))
     detail = ImageStat.Stat(edges).mean[0]
     quality = min(edge,1200) * min(20,detail+2)
-    return pic.resize((16,16)), edges.resize((16,16)), quality
+    return sha256(Path(path).read_bytes()).digest(), quality
 
 
 def describe(path):
@@ -37,75 +38,28 @@ def describe(path):
         return None
 
 
-def distance(a,b):
-    color = ImageStat.Stat(ImageChops.difference(a[0],b[0])).rms
-    shape = ImageStat.Stat(ImageChops.difference(a[1],b[1])).rms[0]
-    return max(color) + shape
-
-
-def single_gallery(snap, assets, root, refs):
-    # A detail or lifestyle shot need not resemble the SKU thumbnail.
-    used = list(refs.values())
-    for url in snap.get("gallery",[]):
-        path = lookup(snap,root,url)
-        if not path or not (sig:=describe(path)):
-            continue
-        if any(distance(sig,previous)<5 for previous in used):
-            continue
-        assets.append(dict(spec="",role="附图" if used else "商品主图",url=url,path=path))
-        used.append(sig)
-        if len(used)>=6:
-            break
-
-
 def choose(snap, members, assets, root):
+    # Keep all SKU bindings, including multiple sizes using the same photo.
     refs = {}
     for item in assets:
         if item.get("path") and (sig:=describe(item["path"])):
             refs[item["path"]] = sig
         else:
             item.pop("path",None)
-    assets.sort(key=lambda a: -refs[a["path"]][2] if a.get("path") else 1)
-    if single_offer(snap,members):
-        single_gallery(snap,assets,root,refs)
+    assets.sort(key=lambda a: -refs[a["path"]][1] if a.get("path") else 1)
+    if not whole_offer(snap,members):
         return
-    if not refs or len(refs)>=9:
-        return
-    specs = snap.get("spec_images",{})
-    excluded = {image_id(u) for u in specs.values() if u}
-    own = {r["spec"] for r in members}
-    known = set(snap.get("specs",[])) | set(snap.get("offers",{})) | set(specs)
-    if any(not specs.get(name) for name in known-own):
-        return
-    others,_ = select(snap,[dict(spec=s) for s in specs if s not in own])
-    competitors = []
-    for item in others:
-        path = lookup(snap,root,item["url"]) or lookup(snap,root,item["fallback"],True)
-        if path and (sig:=describe(path)):
-            competitors.append(sig)
-        elif item["url"]:
-            # Cannot rule out a different group's SKU.
-            return
-    candidates = []
+    seen = {sig[0] for sig in refs.values()}
+    urls = {image_id(a["url"]) for a in assets if a.get("path") and a.get("url")}
+    limit = min(9, max(1,len(seen))+5)
     for url in snap.get("gallery",[]):
-        if image_id(url) in excluded:
-            continue
-        excluded.add(image_id(url))
-        path = lookup(snap,root,url)
-        if not path or not (sig:=describe(path)):
-            continue
-        # Reject near-copies, flat images, weak matches and ambiguous ownership.
-        if not sig[1].getbbox():
-            continue
-        score = min(distance(sig,r) for r in refs.values())
-        if 5 <= score <= 32 and all(distance(sig,r)>score+8 for r in competitors):
-            candidates.append((score,url,path,sig))
-    limit = min(9-len(refs),5 if len(members)==1 else 1)
-    used = []
-    for _,url,path,sig in sorted(candidates,key=lambda c:c[0]):
-        if any(distance(sig,r)<5 for r in used):
-            continue
-        assets.append(dict(spec="",role="附图" if len(members)==1 else "宣传图",url=url,path=path))
-        used.append(sig)
-        if len(used)==limit:
+        if len(seen)>=limit:
             break
+        if image_id(url) in urls:
+            continue
+        path = lookup(snap,root,url)
+        if not path or not (sig:=describe(path)) or sig[0] in seen:
+            continue
+        assets.append(dict(spec="",role="附图" if seen else "商品主图",url=url,path=path))
+        seen.add(sig[0])
+        urls.add(image_id(url))

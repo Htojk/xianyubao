@@ -95,7 +95,16 @@ class Agent:
                 if page and not page.is_closed():
                     page.bring_to_front()
                     raise ValueError("请核对并关闭原表单，再解除填写记录")
-                self.save(job,10,seller=None)
+                # Refresh old automatic single-photo drafts only after the user
+                # confirms the previous form is closed and unpublished.
+                updates={}
+                if job.get("material_note","").startswith("仅使用 1 张图片，不补充不确定的附图"):
+                    from ..domain.materials import whole_offer
+                    if whole_offer(job["snapshot"],job["members"]):
+                        fresh=draft_materials(job,self.jobs.root)
+                        if len(fresh["images"])>1:
+                            updates=fresh
+                self.save(job,10,seller=None,**updates)
                 return
             if job.get("seller") and req.get("action") in ("save_draft","rewrite"):
                 raise ValueError("已有工作台表单，请先在发布确认中解除填写记录")

@@ -46,8 +46,8 @@ def cached_job(job, root):
     for asset in assets:
         if asset.get("path") and not Path(asset["path"]).is_file():
             asset.pop("path")
-    from ..domain.materials import single_offer
-    if "photo_order" not in job and not any(a.get("path") for a in assets) and single_offer(job["snapshot"],job["members"]):
+    from ..domain.materials import whole_offer
+    if "photo_order" not in job and not any(a.get("path") for a in assets) and whole_offer(job["snapshot"],job["members"]):
         # Old tasks may have only a cached carousel. Exclude other groups' SKUs.
         from ..domain.materials import image_id
         import re
@@ -65,7 +65,7 @@ def cached_job(job, root):
 
 
 def draft_materials(job, root):
-    from ..domain.materials import select, single_offer
+    from ..domain.materials import select, whole_offer
     from .matching import lookup, choose
     snap = job["snapshot"]
     assets, warnings = select(snap, job["members"])
@@ -79,10 +79,10 @@ def draft_materials(job, root):
     paths = list(dict.fromkeys(a["path"] for a in assets if a.get("path")))[:9]
     if not paths:
         warnings.append("无法确定本组主图，请手动选图")
-    elif single_offer(snap,job["members"]):
-        warnings.append(f"单款货源 · 去重后选用 {len(paths)} 张，第一张为主图")
-    elif len(paths)==1:
-        warnings.append("仅使用 1 张图片，不补充不确定的附图")
+    elif whole_offer(snap,job["members"]):
+        warnings.append(f"整组铺货 · 规格图和轮播图共 {len(paths)} 张，第一张为主图")
+    else:
+        warnings.append(f"本组规格图共 {len(paths)} 张，可在「调整图片」中补充轮播图")
     if any(a.get("url") and not a.get("path") for a in assets):
         warnings.append("部分图片未缓存或无法读取")
     if any(a.get("thumbnail") for a in assets):

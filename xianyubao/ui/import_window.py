@@ -12,7 +12,7 @@ class ImportWindow(QWidget):
     completed = Signal(list)
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("闲鱼宝 · 商品导入 0.14.4")
+        self.setWindowTitle("闲鱼宝 · 商品导入 0.14.5")
         self.resize(820, 540)
         layout = QVBoxLayout(self)
         heading = QLabel("新建铺货")

@@ -54,7 +54,7 @@ class Materials(QWidget):
 
     def rematch(self):
         job=self.job
-        if QMessageBox.question(self,"重新选图","将按规格图重新匹配，替换当前商品图顺序。继续吗？")==QMessageBox.Yes:
+        if QMessageBox.question(self,"重新选图","将按分组重新选择图片，替换当前商品图顺序。继续吗？")==QMessageBox.Yes:
             self.task.send(dict(action="match_photos",id=job["id"],rev=job["rev"]))
 
     def load(self, job):
@@ -72,7 +72,7 @@ class Materials(QWidget):
             self.strip.add_photo(path,asset.get("spec") or label,label)
         self.note.setText(job.get("material_note") or "点击放大，调整图片可更换主图和排序。")
         if "photo_order" not in job and self.match.isEnabled():
-            self.note.setText("旧版草稿保留原有选图。点击「重新选图」可按本组规格重新匹配。")
+            self.note.setText("旧版草稿保留原有选图。点击「重新选图」可按当前分组重新选择。")
         fee=displayed(job.get("snapshot",{}))
         if any(r.get("estimated") for r in members):
             self.note.setText(self.note.text()+" 运费按起步价估算。")

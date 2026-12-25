@@ -61,13 +61,49 @@ class LocalMatching(TestCase):
         self.picture("copy","red")
         self.assertEqual(self.selected(),["r"])
 
-    def test_competition(self):
+    def test_split_does_not_infer_gallery_ownership_from_similarity(self):
         self.picture("extra","#ea0000")
         self.picture("copy","#ea0000")
-        self.assertEqual(self.selected(),["r","extra"])
-        self.picture("b2","#e90000")
-        self.snap["spec_images"]["蓝"]="b2"
         self.assertEqual(self.selected(),["r"])
+
+    def test_three_shared_sizes_get_carousel_without_similarity_filter(self):
+        names=["中","大","特大"]
+        self.snap.update(specs=names,spec_images={n:"r" for n in names})
+        self.job["members"]=[dict(spec=n) for n in names]
+        self.picture("near","#fe0000")
+        self.picture("exact","red")
+        for color in ("yellow","green","black","purple"):
+            self.picture(color,color)
+        result=draft_materials(self.job,self.root)
+        self.assertEqual(len(result["images"]),6)
+        self.assertEqual([a["url"] for a in result["materials"] if not a["spec"]],
+                         ["b","near","yellow","green","black"])
+        self.assertEqual([a["spec"] for a in result["materials"] if a["spec"]],names)
+
+    def test_whole_group_prefers_distinct_specs_and_caps_display_at_nine(self):
+        for i in range(10):
+            name=str(i)
+            self.picture(name,(i+1,0,0))
+            self.snap["spec_images"][name]=name
+        self.job["members"]=[dict(spec=s) for s in self.snap["spec_images"]]
+        result=draft_materials(self.job,self.root)
+        self.assertEqual(len(result["images"]),9)
+        self.assertEqual(len(result["materials"]),12)
+
+    def test_reset_refreshes_only_legacy_automatic_selection(self):
+        from unittest.mock import Mock
+        from xianyubao.workflow.agent import Agent
+        self.job["members"].append(dict(spec="蓝"))
+        jobs=Mock(root=self.root)
+        browser=Mock(pages={})
+        agent=Agent(jobs,browser,None)
+        for note,count in [("仅使用 1 张图片，不补充不确定的附图",2),("已手动选择 1 张",1)]:
+            jobs.all.return_value=[dict(self.job,id="x",rev=1,step=10,images=["old"],
+                seller={"status":"需核对"},material_note=note)]
+            agent.run("x",dict(action="seller_reset",rev=1))
+            saved=jobs.save.call_args.args[0]
+            self.assertIsNone(saved["seller"])
+            self.assertEqual(len(saved["images"]),count)
 
     def test_best_group_spec_first(self):
         self.job["members"].append(dict(spec="蓝"))
