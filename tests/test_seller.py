@@ -45,7 +45,7 @@ class Seller(TestCase):
         self.j["draft"]="商品\n需求\n用途\n\n卖点\n\n"+pricing(self.j)+"\n\n留言"
         data=plan(self.j,axis="颜色")
         self.assertEqual(data["axis"],"")
-        self.assertEqual(data["photos"],["poster","1"])
+        self.assertEqual(data["photos"],["1","poster"])
         self.assertEqual(len(data["rows"]),1)
         self.assertEqual(data["rows"][0]["price"],"13.9")
         self.assertEqual(data["rows"][0]["stock"],"8")
@@ -73,6 +73,12 @@ class Seller(TestCase):
             (root/"gallery").mkdir()
             for key in ("a","b"):
                 (root/"gallery"/(key*64+".png")).touch()
+            with self.assertRaisesRegex(ValueError,"主图"):
+                plan(cached_job(self.j,root))
+            for field in ("spec_images","offers"):
+                self.j["snapshot"][field].pop("绿色 / 25g")
+            self.j["snapshot"]["specs"].pop()
+            self.j["snapshot"]["gallery"]=[promo]
             data=plan(cached_job(self.j,root))
             validate_files(data,root)
             self.assertEqual(data["photos"],[str(root/"gallery"/("b"*64+".png"))])

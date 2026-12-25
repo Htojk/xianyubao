@@ -46,7 +46,8 @@ def cached_job(job, root):
     for asset in assets:
         if asset.get("path") and not Path(asset["path"]).is_file():
             asset.pop("path")
-    if not any(a.get("path") for a in assets):
+    from ..domain.materials import single_offer
+    if not any(a.get("path") for a in assets) and single_offer(job["snapshot"],job["members"]):
         # Old tasks may have only a cached carousel. Exclude other groups' SKUs.
         from ..domain.materials import image_id
         import re
@@ -65,29 +66,26 @@ def cached_job(job, root):
 
 def draft_materials(job, root):
     from ..domain.materials import select
-    import re
+    from .matching import lookup, choose
     snap = job["snapshot"]
     assets, warnings = select(snap, job["members"])
-    paths = []
-    unavailable = 0
     for asset in assets:
-        for folder, mapping, url in (("gallery","gallery_cache",asset["url"]),
-                                     ("thumbs","thumbnails",asset.get("fallback"))):
-            key = snap.get(mapping, {}).get(url, "")
-            if not re.fullmatch("[0-9a-f]{64}",key):
-                continue
-            path = cache_path(root / folder, key)
-            if path.is_file():
-                asset.update(path=str(path), thumbnail=folder=="thumbs")
-                paths.append(str(path))
-                break
-        else:
-            unavailable += bool(asset["url"])
-    if unavailable:
-        warnings.append(f"{unavailable} 张仅有链接，暂无本地预览")
+        path = lookup(snap,root,asset["url"])
+        if path:
+            asset.update(path=path)
+        elif path:=lookup(snap,root,asset["fallback"],True):
+            asset.update(path=path,thumbnail=True)
+    choose(snap,job["members"],assets,root)
+    paths = list(dict.fromkeys(a["path"] for a in assets if a.get("path")))[:9]
+    if not paths:
+        warnings.append("无法确定本组主图，请手动选图")
+    elif len(paths)==1:
+        warnings.append("仅使用 1 张图片，不补充不确定的附图")
+    if any(a.get("url") and not a.get("path") for a in assets):
+        warnings.append("部分图片未缓存或无法读取")
     if any(a.get("thumbnail") for a in assets):
         warnings.append("部分规格使用缩略图预览")
-    return dict(materials=assets, images=paths, material_note=" · ".join(warnings))
+    return dict(materials=assets, images=paths, photo_order=paths, material_note=" · ".join(warnings))
 
 
 def prepare(text, browser, root):

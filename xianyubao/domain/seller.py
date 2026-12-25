@@ -65,17 +65,17 @@ def plan(job, axis="", stock=DEFAULT_STOCK):
             raise ValueError(f"{spec} 缺少售价或库存不足")
         rows.append(dict(spec=spec,label=label,price=sale_price(m["sale"]),stock=str(stock),image=path))
     extras=[a["path"] for a in assets if not a.get("spec") and a.get("path")]
+    available=list(dict.fromkeys([r["image"] for r in rows if r["image"]]+extras))
+    photos=job.get("photo_order",available[:9])
+    if not photos or len(photos)>9 or any(p not in available for p in photos):
+        raise ValueError("主图或附图不可用，请到素材定价重新选图")
     if any(not row["image"] for row in rows):
-        photos=list(dict.fromkeys(extras+[r["image"] for r in rows if r["image"]]))[:9]
-        if not photos:
-            raise ValueError("缺少可用主图，请补充商品图片后再填写")
         price=sale_price(min(m["sale"] for m in job["members"]))
         single=dict(label="无规格",price=price,stock=str(stock),image=photos[0])
         return dict(axis="",rows=[single],photos=photos,body=draft,missing=True,
                     location=location_for_snapshot(job["snapshot"]))
     if len(set(labels))!=len(labels) or any(not s.strip() for s in labels):
         raise ValueError("规格值重复或为空，请核对原规格")
-    photos=list(dict.fromkeys([rows[0]["image"],*extras,*[r["image"] for r in rows[1:]]]))[:9]
     return dict(axis=axis.strip() or kind,rows=rows,photos=photos,body=draft,
                 location=location_for_snapshot(job["snapshot"]))
 

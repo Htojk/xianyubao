@@ -14,15 +14,14 @@ class Materials(TestCase):
         for count in (2,8,10):
             assets,note=select(self.snap,self.members[:count])
             self.assertEqual(note,[])
-            self.assertEqual([a["url"] for a in assets],self.gallery[:count]+self.promos[:1])
-            self.assertEqual(assets[-1]["role"],"宣传图")
+            self.assertEqual([a["url"] for a in assets],self.gallery[:count])
 
     def test_single(self):
         for count in (0,2,3,4,5,7):
             self.snap.update(gallery=self.gallery+self.promos[:count]*2)
             assets,note=select(self.snap,self.members[4:5])
-            self.assertEqual(bool(note),count<3)
-            self.assertEqual([a["url"] for a in assets],self.gallery[4:5]+self.promos[:min(count,5)])
+            self.assertEqual(note,[])
+            self.assertEqual([a["url"] for a in assets],self.gallery[4:5])
 
     def test_no_cross_group_cover(self):
         assets,note=select(self.snap,[dict(spec="未采集")])
@@ -31,4 +30,4 @@ class Materials(TestCase):
         snap=dict(spec_images=self.specs,photos=["不明来源"])
         assets,note=select(snap,self.members[:1])
         self.assertEqual(len(assets),1)
-        self.assertTrue(note)
+        self.assertFalse(note)
