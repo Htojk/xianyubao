@@ -12,6 +12,9 @@ STEPS = {18: "保存映射", 17: "核对详情链接", 16: "核验结果", 15: "
 
 
 class Tasks(QWidget):
+    window_ready = Signal(object)
+    browser_requested = Signal()
+    busy_changed = Signal(bool)
     settings_received = Signal(dict)
     model_notice = Signal(str)
     loaded = Signal(list)
@@ -28,6 +31,10 @@ class Tasks(QWidget):
         self.copy_key=None
         self.editing=None
         self.proc = QProcess(self)
+        from PySide6.QtCore import QProcessEnvironment
+        env=QProcessEnvironment.systemEnvironment()
+        env.insert("XIANYUBAO_EMBED","1")
+        self.proc.setProcessEnvironment(env)
         self.polling=False
         self.monitor=QTimer(self,interval=6000)
         self.monitor.timeout.connect(self.poll_seller)
@@ -439,7 +446,10 @@ class Tasks(QWidget):
     def send(self, req):
         self.refreshing = not req
         self.request=req.get("action")
+        if self.request in ("login1688","loginGoofish","seller_login","seller_focus","seller_fill","seller_description"):
+            self.browser_requested.emit()
         self.busy=True
+        self.busy_changed.emit(True)
         self.follow=True
         self.setEnabled(False)
         self.info.setText("正在处理，请稍候…")
@@ -449,6 +459,7 @@ class Tasks(QWidget):
 
     def idle(self):
         self.busy=False
+        self.busy_changed.emit(False)
         self.activity.hide()
         self.progress.seller.setEnabled(True)
         self.progress.pages.widget(0).setEnabled(True)
@@ -463,6 +474,9 @@ class Tasks(QWidget):
     def receive(self):
         while self.proc.canReadLine():
             result = json.loads(bytes(self.proc.readLine()))
+            if "window" in result:
+                self.window_ready.emit(result["window"])
+                continue
             if result.get("poll"):
                 self.polling=False
                 if result["jobs"]:

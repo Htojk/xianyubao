@@ -13,6 +13,7 @@ class Browser:
         self.ctx = self.driver = None
         self.pages = {}
         self.login_page = None
+        self.window_ready = None
 
     def login(self):
         # A user-initiated navigation in the same persistent context as the offer.
@@ -74,7 +75,8 @@ class Browser:
             try:
                 self.ctx = self.driver.chromium.launch_persistent_context(
                     self.root / "profile", executable_path=executable,
-                    headless=False, no_viewport=True)
+                    headless=False, no_viewport=True,
+                    args=["--window-position=-24000,-24000"] if self.window_ready else [])
             except Exception as exc:
                 self.close()
                 raise ValueError("专用浏览器启动失败。请先退出其他版本的闲鱼宝，再检查浏览器文件是否完整。") from exc
@@ -82,7 +84,20 @@ class Browser:
                 and "goofish.com/publish" in url and self.pages[url].url.split("?")[0].rstrip("/")==url):
             self.pages[url].bring_to_front()
             return self.pages[url]
-        page = self.ctx.new_page()
+        if self.window_ready and not getattr(self,"attached",False):
+            from ..native import identify
+            page=next((p for p in self.ctx.pages if p.url=="about:blank"),None) or self.ctx.new_page()
+            page.bring_to_front()
+            handle=identify(page)
+            if not handle:
+                session=self.ctx.new_cdp_session(page)
+                window=session.send("Browser.getWindowForTarget")
+                session.send("Browser.setWindowBounds",dict(windowId=window["windowId"],bounds=dict(left=60,top=60)))
+                session.detach()
+            self.window_ready(handle)
+            self.attached=True
+        else:
+            page = self.ctx.new_page()
         if urlsplit(url).hostname == "detail.1688.com":
             from .thumbnails import observe
             observe(page)
@@ -133,4 +148,5 @@ class Browser:
             self.driver.stop()
         self.ctx = self.driver = None
         self.pages.clear()
+        self.attached=False
         self.login_page = None

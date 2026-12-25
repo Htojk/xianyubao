@@ -3,13 +3,14 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QFrame, QPushBu
 from .board import Board, Accounts, icon, named, label
 from .tasks import Tasks
 from .import_window import ImportWindow
+from .browser_panel import BrowserPanel
 
 
 class Desktop(QWidget):
     def __init__(self, prefill="", load=True):
         super().__init__()
         self.setObjectName("Desktop")
-        self.setWindowTitle("闲鱼宝   /   0.12.0")
+        self.setWindowTitle("闲鱼宝   /   0.13.0")
         self.setWindowIcon(icon("store"))
         self.resize(1120,760)
         self.setMinimumSize(940,640)
@@ -28,7 +29,7 @@ class Desktop(QWidget):
         row.addWidget(label("闲鱼宝","brand"))
         row.addSpacing(32)
         self.nav = []
-        for i,title in enumerate(["铺货工作台","任务中心","批量导入"]):
+        for i,title in enumerate(["铺货工作台","任务中心","批量导入","浏览器工作台"]):
             btn = named(QPushButton(title),"nav")
             btn.setCheckable(True)
             btn.clicked.connect(lambda _,idx=i:self.show_page(idx))
@@ -43,7 +44,12 @@ class Desktop(QWidget):
         self.board = Board()
         self.tasks = Tasks()
         self.importer = ImportWindow()
-        for w in (self.board,self.tasks,self.importer):
+        self.browser=BrowserPanel()
+        self.tasks.window_ready.connect(self.browser.attach)
+        self.tasks.busy_changed.connect(self.browser.set_busy)
+        self.tasks.browser_requested.connect(self.show_browser)
+        self.browser.requested.connect(self.open_browser)
+        for w in (self.board,self.tasks,self.importer,self.browser):
             self.stack.addWidget(w)
         root.addWidget(self.stack,1)
         self.accounts = Accounts(self,self.tasks)
@@ -60,7 +66,17 @@ class Desktop(QWidget):
         if load:
             self.tasks.send({})
 
+    def show_browser(self):
+        self.accounts.hide()
+        self.show_page(3)
+
+    def open_browser(self,action):
+        if not self.tasks.busy:
+            self.tasks.send(dict(action=action))
+
     def show_page(self, idx):
+        margin=4 if idx==3 else 32
+        self.stack.setContentsMargins(margin,6 if idx==3 else 22,margin,6 if idx==3 else 22)
         self.stack.setCurrentIndex(idx)
         for i,btn in enumerate(self.nav):
             btn.setChecked(i==idx)
@@ -87,6 +103,8 @@ class Desktop(QWidget):
         self.show_page(1)
 
     def report(self, message):
+        if message and any(word in message for word in ("扫码","请完成登录","请人工完成验证","请先在专用浏览器登录")):
+            self.show_browser()
         if message and not self.tasks.jobs and not message.startswith("已打开") and not self.accounts.isVisible():
             self.board.emptyTitle.setText("暂时无法读取任务")
             self.board.emptyHint.setText(message)
@@ -119,6 +137,21 @@ class Desktop(QWidget):
         if self.importer.process.state()!=QProcess.ProcessState.NotRunning or self.tasks.busy:
             event.ignore()
             return
-        self.tasks.proc.closeWriteChannel()
-        self.tasks.proc.waitForFinished(4500)
+        proc=self.tasks.proc
+        if proc.state()!=QProcess.NotRunning:
+            from PySide6.QtCore import QEventLoop, QTimer
+            self.tasks.monitor.stop()
+            self.hide()
+            # Keep servicing native child messages while Playwright closes.
+            loop=QEventLoop()
+            proc.finished.connect(loop.quit)
+            proc.closeWriteChannel()
+            QTimer.singleShot(10000,loop.quit)
+            if proc.state()!=QProcess.NotRunning:
+                loop.exec()
+            if proc.state()!=QProcess.NotRunning:
+                proc.kill()
+                proc.waitForFinished(2000)
+        if self.browser.child and self.browser.child.valid() and not self.browser.external:
+            self.browser.child.release()
         super().closeEvent(event)

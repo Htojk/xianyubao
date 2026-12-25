@@ -29,6 +29,10 @@
 
 每个组合一个 thread_id。节点返回变更字段，条件节点每次显式赋 outcome。trace 仅供演示。生产目标是使用异步检查点，提交许可必须由任务进程独立管理。禁止将模拟处理器混入真实工作流。缺少业务实现时显式拒绝，不能用空函数回报成功。
 
+## 0.13.0 Windows 浏览器工作台
+
+桌面端通过任务进程环境变量 XIANYUBAO_EMBED 启用。任务进程在专用 Chromium 空标签页短暂设置随机标题，定位窗口后经 IPC 返回句柄。ui/browser_panel.py 使用 native.py 将窗口挂到 Qt 原生容器，保留 Chromium 自带标签栏、原登录目录和 Playwright 上下文。设置登录、发布填表、表单聚焦会切换到工作台。独立窗口可切回内嵌。退出时保持 Qt 事件循环，避免同步等待子进程时阻塞。Windows 桌面运行 .venv/Scripts/python -m tools.embed_check 验证，需可见桌面和完整 Chromium。
+
 ## 0.12.0 发货城市与发布回查
 
 采集优先读取物流起点，忽略收货地。domain/location.py 使用 regions.json 离线解析省市，数据由 tools/build_regions.py 从 china-division 地区表提取。工作台按城市搜索同名地点并回读，旧快照无法识别时提示核对。

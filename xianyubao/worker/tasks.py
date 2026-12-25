@@ -16,6 +16,8 @@ from ..workflow.agent import Agent
 def main():
     jobs = Jobs(Path(os.environ["LOCALAPPDATA"]) / "XianhuoTai")
     browser = Browser(jobs.root)
+    if sys.platform=="win32" and os.getenv("XIANYUBAO_EMBED")=="1":
+        browser.window_ready=lambda hwnd: print(json.dumps(dict(window=hwnd)),flush=True)
     model=Model(jobs.root)
     def progress(key,n):
         print(json.dumps(dict(progress=n,key=key,jobs=jobs.all())),flush=True)
