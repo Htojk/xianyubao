@@ -10,7 +10,7 @@ class Desktop(QWidget):
     def __init__(self, prefill="", load=True):
         super().__init__()
         self.setObjectName("Desktop")
-        self.setWindowTitle("闲鱼宝   /   0.14.2")
+        self.setWindowTitle("闲鱼宝   /   0.14.3")
         self.setWindowIcon(icon("store"))
         self.resize(1120,760)
         self.setMinimumSize(940,640)

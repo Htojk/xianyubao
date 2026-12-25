@@ -65,6 +65,14 @@ class Agent:
         req=req or {}
         if req and req.get("rev")!=job["rev"]:
             raise ValueError("任务已经变化，请刷新")
+        if req.get("action") in ("save_photos","match_photos"):
+            if job["step"]!=10 or job.get("seller") or not job.get("members"):
+                raise ValueError("仅可修改未填写闲鱼表单的商品草稿")
+            from ..adapters.photo_edit import edited
+            values=(edited(job,self.jobs.root,req["selection"]) if req["action"]=="save_photos"
+                    else draft_materials(job,self.jobs.root))
+            self.save(job,10,**values)
+            return
         if DRAFT_ONLY and job.get("seller"):
             if job["step"]==10 and req.get("action")=="seller_verify":
                 from ..domain.item import seller_matches

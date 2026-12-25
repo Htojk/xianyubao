@@ -106,7 +106,7 @@ class Progress(QWidget):
         self.group_history=SplitReview(history=True)
         self.pages.addWidget(self.group_history)
         from .materials import Materials
-        self.materials=Materials()
+        self.materials=Materials(task)
         self.pages.addWidget(self.materials)
         from .seller import SellerReview
         self.seller=SellerReview(task)

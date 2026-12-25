@@ -128,7 +128,7 @@ class SellerReview(QWidget):
             price=rec.get("price") or (sale_price(min(prices)) if all(prices) else "待核价")
             note=f"缺少规格图，整组按 1 条无规格商品填写，售价 ¥{price}。表格仅供核对原款式。"
             if not any(a.get("path") for a in local["materials"]):
-                note+=" 缺少可用主图，请补充图片。"
+                note+=" 请在「素材定价 → 调整图片」中选择主图。"
             if rec:
                 note+=f" 已填表单库存设置为 {rec['stock']} 件。"
             self.note.setText(note+" "+rec.get("reason","")+" 不会自动发布。")

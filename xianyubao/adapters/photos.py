@@ -47,7 +47,7 @@ def cached_job(job, root):
         if asset.get("path") and not Path(asset["path"]).is_file():
             asset.pop("path")
     from ..domain.materials import single_offer
-    if not any(a.get("path") for a in assets) and single_offer(job["snapshot"],job["members"]):
+    if "photo_order" not in job and not any(a.get("path") for a in assets) and single_offer(job["snapshot"],job["members"]):
         # Old tasks may have only a cached carousel. Exclude other groups' SKUs.
         from ..domain.materials import image_id
         import re

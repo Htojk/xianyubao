@@ -530,6 +530,8 @@ class Tasks(QWidget):
             self.search.clear()
             self.archived=result.get("archived",[])
             self.rebuild(result["jobs"],key)
+            if self.request in ("save_photos","match_photos") and self.follow and self.current().get("step")==10:
+                self.progress.inspect(2)
             if result.get("existing"):
                 self.info.setText("该商品已有任务，已打开原进度。"+self.info.text())
             if result["message"]:

@@ -49,3 +49,31 @@ class LocalMatching(TestCase):
     def test_no_reference_multiple_specs(self):
         self.snap["spec_images"]["红"]=""
         self.assertEqual(self.selected(),[])
+
+    def test_manual_local_cover_and_sku_preserved(self):
+        from xianyubao.adapters.photo_edit import edited
+        job=dict(self.job,**draft_materials(self.job,self.root))
+        local=self.root/"new.png"
+        Image.new("RGB",(400,200),"red").save(local)
+        selection=[dict(path=str(local),local=True)]
+        result=edited(job,self.root,selection)
+        cover,=result["photo_order"]
+        with Image.open(cover) as im:
+            self.assertEqual(im.size,(388,194))
+        self.assertEqual(result["materials"][0],job["materials"][0])
+        self.assertEqual(result["images"],[cover])
+        with self.assertRaises(ValueError):
+            edited(job,self.root,selection*2)
+        with self.assertRaises(ValueError):
+            edited(job,self.root,[])
+
+    def test_manual_changes_rejected_on_stale_or_filled_drafts(self):
+        from unittest.mock import Mock
+        from xianyubao.workflow.agent import Agent
+        jobs=Mock()
+        jobs.all.return_value=[dict(self.job,id="x",rev=3,step=10,seller={"status":"已填写"})]
+        agent=Agent(jobs,None,None)
+        for rev in (2,3):
+            with self.assertRaises(ValueError):
+                agent.run("x",dict(action="match_photos",rev=rev))
+        jobs.save.assert_not_called()

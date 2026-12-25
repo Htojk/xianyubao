@@ -154,6 +154,17 @@ def check(root,pw):
     jobs.db.commit()
     app=QApplication.instance() or QApplication([])
     win=Desktop(load=False)
+    from xianyubao.ui.photo_edit import PhotoEditor
+    j=agent.find("p-0")
+    editor=PhotoEditor(win,j)
+    editor.chosen.setCurrentRow(1)
+    editor.cover()
+    editor.chosen.setCurrentRow(1)
+    editor.remove()
+    editor.save()
+    assert len(editor.selection)==1 and editor.selection[0]["path"].endswith("1.jpg")
+    agent.run("p-0",dict(action="save_photos",rev=j["rev"],selection=editor.selection))
+    assert len(agent.find("p-0")["materials"])==2
     win.tasks.rebuild(jobs.all(),"p-0")
     win.show_page(1)
     win.tasks.progress.buttons[4].click()
@@ -194,6 +205,9 @@ def check(root,pw):
     assert "绿色" in bare.locator("#copy").inner_text()
     assert agent.find("p-2")["seller"]["missing"]
     p=b.pages["seller:p-0"]
+    assert p.locator('input[type=file]').first.evaluate(
+        'el=>el.files.length===1 && el.files[0].name.startsWith("1")')
+    assert b.pages["seller:p-1"].locator('input[type=file]').first.evaluate('el=>el.files.length')==1
     assert p.locator('tr input[placeholder="0"]').evaluate_all("els=>els.map(e=>e.value)")==["8","8"]
     assert p.locator("tr").first.locator("input").first.input_value()=="13.9"
     assert p.locator('#values input[type=file]').evaluate_all(

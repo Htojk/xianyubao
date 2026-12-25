@@ -56,6 +56,9 @@ def choose(snap, members, assets, root):
     specs = snap.get("spec_images",{})
     excluded = {image_id(u) for u in specs.values() if u}
     own = {r["spec"] for r in members}
+    known = set(snap.get("specs",[])) | set(snap.get("offers",{})) | set(specs)
+    if any(not specs.get(name) for name in known-own):
+        return
     others,_ = select(snap,[dict(spec=s) for s in specs if s not in own])
     competitors = []
     for item in others:
