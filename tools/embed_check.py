@@ -6,11 +6,46 @@ from PySide6.QtTest import QTest
 from xianyubao.ui.shell import Desktop
 from xianyubao.adapters.browser import Browser
 from xianyubao.native import api,w,rect,c
-from PySide6.QtCore import QProcess
+from PySide6.QtCore import QProcess, Qt
 import sys
 
 get_parent=api("GetParent",w.HWND,w.HWND)
 visible=api("IsWindowVisible",w.BOOL,w.HWND)
+
+
+def keyboard_check(win,child,worker,read):
+    from xianyubao.native import u, foreground, get_focus, is_child
+    win.raise_()
+    win.activateWindow()
+    QTest.qWait(500)
+    point=w.POINT(250,280)
+    old=w.POINT()
+    u.GetCursorPos(c.byref(old))
+    api("ClientToScreen",w.BOOL,w.HWND,c.POINTER(w.POINT))(child.hwnd,c.byref(point))
+    at=api("WindowFromPoint",w.HWND,w.POINT)
+    assert is_child(child.hwnd,at(point)),"test window obscured"
+    try:
+        u.SetCursorPos(point.x,point.y)
+        QTest.qWait(100)
+        now=w.POINT()
+        u.GetCursorPos(c.byref(now))
+        assert abs(now.x-point.x)<10 and abs(now.y-point.y)<10, (now.x-point.x,now.y-point.y)
+        assert is_child(child.hwnd,at(now)) and foreground()==int(win.winId())
+        u.mouse_event(2,0,0,0,0)
+        u.mouse_event(4,0,0,0,0)
+        QTest.qWait(350)
+        for key in (0x31,0x32,0x33):
+            assert foreground()==int(win.winId())
+            assert get_focus()==child.hwnd or is_child(child.hwnd,get_focus())
+            u.keybd_event(key,0,0,0)
+            u.keybd_event(key,0,2,0)
+            QTest.qWait(70)
+        worker.write(b"keyboard\n")
+        result=read()
+        assert result==b"[True, 'sku', '123']",result
+        print("OK: keyboard input in embedded Chromium",flush=True)
+    finally:
+        u.SetCursorPos(old.x,old.y)
 
 
 def check():
@@ -18,6 +53,8 @@ def check():
     from xianyubao.ui.style import STYLE
     app.setStyleSheet(STYLE)
     win=Desktop(load=False)
+    if "--keyboard" in sys.argv:
+        win.setWindowFlag(Qt.WindowStaysOnTopHint)
     win.show()
     panel=win.browser
     win.show_page(3)
@@ -39,6 +76,8 @@ def check():
             child=panel.child
             assert child and child.valid() and get_parent(child.hwnd)==int(panel.host.winId())
             assert visible(child.hwnd)
+            if "--keyboard" in sys.argv:
+                keyboard_check(win,child,worker,read)
             win.resize(1010,700)
             QTest.qWait(350)
             bounds=w.RECT()
@@ -67,14 +106,19 @@ def check():
             assert worker.waitForFinished(9000)
 
 
-if __name__=="__main__" and len(sys.argv)>1:
+if __name__=="__main__" and len(sys.argv)>1 and sys.argv[1]!="--keyboard":
     b=Browser(Path(sys.argv[1]),sleep=lambda _:None)
     b.window_ready=lambda h:print(h,flush=True)
-    p=b.open("data:text/html,<input id='sku'>")
+    p=b.open("data:text/html,<input id='sku' style='width:650px;height:320px'>")
     p.locator("#sku").fill("ABC")
     assert p.locator("#sku").input_value()=="ABC"
+    p.locator("#sku").fill("")
+    p.locator("#sku").blur()
     print("input",flush=True)
     for line in sys.stdin:
+        if line.strip()=="keyboard":
+            print(p.evaluate("[document.hasFocus(),document.activeElement.id,document.querySelector('input').value]"),flush=True)
+            continue
         if line.strip()=="product":
             def window_id(tab):
                 session=b.ctx.new_cdp_session(tab)

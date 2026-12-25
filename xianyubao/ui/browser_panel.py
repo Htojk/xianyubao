@@ -3,6 +3,17 @@ from PySide6.QtCore import QTimer, Signal, Qt
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QLabel
 
 
+class BrowserHost(QWidget):
+    pressed = Signal()
+
+    def nativeEvent(self,kind,message):
+        if sys.platform=="win32" and kind==b"windows_generic_MSG":
+            from ..native import child_pressed
+            if child_pressed(message):
+                self.pressed.emit()
+        return False,0
+
+
 class BrowserPanel(QWidget):
     requested = Signal(str)
 
@@ -35,10 +46,15 @@ class BrowserPanel(QWidget):
         self.state.setWordWrap(True)
         self.state.setTextFormat(Qt.PlainText)
         layout.addLayout(bar)
-        self.host = QWidget()
+        self.host = BrowserHost()
+        self.host.pressed.connect(self.activate_browser,Qt.QueuedConnection)
         layout.addWidget(self.host,1)
         self.watch = QTimer(self,interval=500)
         self.watch.timeout.connect(self.check)
+
+    def activate_browser(self):
+        if self.child and not self.external and self.host.isVisible():
+            self.child.focus()
 
     def set_busy(self,busy):
         for button in self.entries:

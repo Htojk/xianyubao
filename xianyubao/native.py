@@ -21,6 +21,17 @@ rect=api("GetClientRect",w.BOOL,w.HWND,c.POINTER(w.RECT))
 pid=api("GetWindowThreadProcessId",w.DWORD,w.HWND,c.POINTER(w.DWORD))
 title=api("GetWindowTextW",c.c_int,w.HWND,w.LPWSTR,c.c_int)
 enum=api("EnumWindows",w.BOOL,callback,w.LPARAM)
+foreground=api("GetForegroundWindow",w.HWND)
+root=api("GetAncestor",w.HWND,w.HWND,w.UINT)
+get_focus=api("GetFocus",w.HWND)
+set_focus=api("SetFocus",w.HWND,w.HWND)
+is_child=api("IsChild",w.BOOL,w.HWND,w.HWND)
+
+
+def child_pressed(message):
+    msg=w.MSG.from_address(int(message))
+    # WM_PARENTNOTIFY carries the child's mouse message in the low word.
+    return msg.message==0x0210 and (msg.wParam & 0xffff) in (0x0201,0x0204,0x0207,0x0246)
 
 
 def identify(page):
@@ -68,6 +79,13 @@ class Window:
 
     def valid(self):
         return self.pid and owner(self.hwnd)==self.pid
+
+    def focus(self):
+        if not self.host or not self.valid() or foreground()!=root(self.host,2):
+            return
+        current=get_focus()
+        if current!=self.hwnd and not is_child(self.hwnd,current):
+            set_focus(self.hwnd)
 
     def embed(self,host):
         # Remove the top-level frame, retaining Chromium's own tabs and toolbar.
