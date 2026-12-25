@@ -14,6 +14,7 @@ STEPS = {18: "保存映射", 17: "核对详情链接", 16: "核验结果", 15: "
 class Tasks(QWidget):
     window_ready = Signal(object)
     browser_requested = Signal()
+    offer_selected = Signal()
     busy_changed = Signal(bool)
     settings_received = Signal(dict)
     model_notice = Signal(str)
@@ -474,6 +475,11 @@ class Tasks(QWidget):
     def receive(self):
         while self.proc.canReadLine():
             result = json.loads(bytes(self.proc.readLine()))
+            if result.get("offer_selected"):
+                self.search.clear()
+                self.rebuild(result["jobs"],result["offer_selected"])
+                self.offer_selected.emit()
+                continue
             if "window" in result:
                 self.window_ready.emit(result["window"])
                 continue
@@ -524,6 +530,8 @@ class Tasks(QWidget):
             self.search.clear()
             self.archived=result.get("archived",[])
             self.rebuild(result["jobs"],key)
+            if result.get("existing"):
+                self.info.setText("该商品已有任务，已打开原进度。"+self.info.text())
             if result["message"]:
                 self.info.setText(result["message"])
             saved=self.request=="save_draft" and not result["message"] and self.follow

@@ -59,6 +59,29 @@ class Browser:
         self.login_page = None
         self.window_ready = None
 
+    def current_page(self, caption):
+        from playwright.sync_api import Error
+        if not self.ctx or not caption:
+            raise ValueError("请先打开 1688 商品详情页")
+        # The browser toolbar can take focus. Use the Chromium window caption,
+        # not page creation order, to identify the selected tab.
+        matches=[]
+        active_title=caption.rsplit(" - Google Chrome",1)[0].strip()
+        for page in self.ctx.pages:
+            if page.is_closed():
+                continue
+            try:
+                name=page.title().strip()
+                if name and name==active_title:
+                    matches.append(page)
+            except Error:
+                continue
+        if len(matches)>1:
+            matches=[p for p in matches if p.evaluate("!document.hidden")]
+        if len(matches)!=1:
+            raise ValueError("未能确认当前标签，请等待页面加载或关闭同名标签后重试")
+        return matches[0]
+
     def login(self):
         # A user-initiated navigation in the same persistent context as the offer.
         # Never treat loading this page as proof that authentication succeeded.

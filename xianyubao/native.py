@@ -54,6 +54,12 @@ def owner(hwnd):
 
 
 class Window:
+    def caption(self):
+        buf=c.create_unicode_buffer(2048)
+        if self.valid():
+            title(self.hwnd,buf,len(buf))
+        return buf.value
+
     def __init__(self,hwnd):
         self.hwnd=hwnd
         self.pid=owner(hwnd)

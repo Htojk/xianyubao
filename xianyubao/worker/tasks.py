@@ -83,6 +83,15 @@ def main():
                         message="设置已保存，模型连接测试通过。"
                 elif not req:
                     extra["config"]=model.public()
+                elif req.get("action")=="start_current":
+                    from ..workflow.current_offer import import_current
+                    key=import_current(agent,req.get("caption",""))
+                    extra["focus"]=key
+                    print(json.dumps(dict(offer_selected=key,jobs=jobs.all())),flush=True)
+                    if agent.find(key)["step"]==2:
+                        agent.run(key)
+                    else:
+                        extra["existing"]=True
                 elif req.get("action") == "login1688":
                     browser.login()
                     message = "已打开 1688 官方登录入口，可能跳转至淘宝。登录后点击「打开商品」重新载入，再核对商品。"

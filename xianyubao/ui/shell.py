@@ -10,7 +10,7 @@ class Desktop(QWidget):
     def __init__(self, prefill="", load=True):
         super().__init__()
         self.setObjectName("Desktop")
-        self.setWindowTitle("闲鱼宝   /   0.13.2")
+        self.setWindowTitle("闲鱼宝   /   0.14.0")
         self.setWindowIcon(icon("store"))
         self.resize(1120,760)
         self.setMinimumSize(940,640)
@@ -48,6 +48,7 @@ class Desktop(QWidget):
         self.tasks.window_ready.connect(self.browser.attach)
         self.tasks.busy_changed.connect(self.browser.set_busy)
         self.tasks.browser_requested.connect(self.show_browser)
+        self.tasks.offer_selected.connect(lambda:self.show_page(1))
         self.browser.requested.connect(self.open_browser)
         for w in (self.board,self.tasks,self.importer,self.browser):
             self.stack.addWidget(w)
@@ -72,7 +73,14 @@ class Desktop(QWidget):
 
     def open_browser(self,action):
         if not self.tasks.busy:
-            self.tasks.send(dict(action=action))
+            req=dict(action=action)
+            if action=="start_current":
+                if not self.browser.child or not self.browser.child.valid():
+                    self.browser.state.setText("请先打开 1688 商品详情页")
+                    return
+                req["caption"]=self.browser.child.caption()
+                self.browser.state.setText("正在识别当前商品…")
+            self.tasks.send(req)
 
     def show_page(self, idx):
         margin=4 if idx==3 else 32
@@ -103,6 +111,10 @@ class Desktop(QWidget):
         self.show_page(1)
 
     def report(self, message):
+        if getattr(self.tasks,"request",None)=="start_current":
+            self.browser.state.setText(message or "专用浏览器")
+            if message:
+                return
         if message and any(word in message for word in ("扫码","请完成登录","请人工完成验证","请先在专用浏览器登录")):
             self.show_browser()
         if message and not self.tasks.jobs and not message.startswith("已打开") and not self.accounts.isVisible():

@@ -42,6 +42,31 @@ def check(root, ctx):
     b = Browser(root, sleep=lambda _: None)
     b.ctx = ctx
     b.open(url).wait_for_load_state("load")
+    assert len(requests)==5
+    requests.clear()  # N02 performs its own page reload and image capture.
+    from xianyubao.adapters.jobs import Jobs
+    from xianyubao.workflow.agent import Agent
+    from xianyubao.workflow.current_offer import import_current
+    store=Jobs(root)
+    agent=Agent(store,b,None)
+    other=ctx.new_page()
+    other.set_content("<title>1688 买家工作台</title>")
+    try:
+        import_current(agent,"1688 买家工作台 - Google Chrome for Testing")
+    except ValueError:
+        assert not store.all()
+    else:
+        raise AssertionError("background offer imported")
+    b.pages[url].bring_to_front()
+    caption="竹制智力玩具 - 阿里巴巴 - Google Chrome for Testing"
+    key=import_current(agent,caption)
+    agent.run(key)
+    assert agent.find(key)["step"]==5,agent.find(key).get("error")
+    assert import_current(agent,caption)==key and len(store.all())==1
+    assert len(agent.find(key)["snapshot"]["thumbnails"])==4
+    store.db.close()
+    other.close()
+    print("OK: current offer to split, duplicate and non-offer guards")
     snap = collect(b, url)
     assert snap["layout"]=="单层列表"
     assert snap["title"] == "竹制智力玩具"

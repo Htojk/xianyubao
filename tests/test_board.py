@@ -35,6 +35,23 @@ class BoardTests(TestCase):
         b.create.emit()
         self.assertEqual(self.w.stack.currentWidget(),self.w.importer)
 
+    def test_current_offer(self):
+        from unittest.mock import Mock
+        sent=[]
+        self.w.tasks.send=sent.append
+        self.w.show_page(3)
+        panel=self.w.browser
+        panel.start.click()
+        self.assertFalse(sent)
+        panel.child=Mock()
+        panel.child.caption.return_value="商品 - Google Chrome for Testing"
+        panel.start.click()
+        self.assertEqual(sent,[dict(action="start_current",caption=panel.child.caption())])
+        self.w.tasks.busy_changed.emit(True)
+        self.assertFalse(panel.start.isEnabled())
+        self.w.tasks.offer_selected.emit()
+        self.assertEqual(self.w.stack.currentWidget(),self.w.tasks)
+
     def test_settings(self):
         sent=[]
         self.w.tasks.send=sent.append

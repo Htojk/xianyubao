@@ -1,5 +1,5 @@
 import sys
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import QTimer, Signal, Qt
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QLabel
 
 
@@ -25,6 +25,15 @@ class BrowserPanel(QWidget):
         self.toggle.clicked.connect(self.switch)
         self.toggle.setEnabled(False)
         bar.addWidget(self.toggle)
+        self.start = QPushButton("铺货至闲鱼")
+        self.start.setObjectName("primary")
+        self.start.setToolTip("采集当前 1688 商品并自动分组")
+        self.start.clicked.connect(lambda:self.requested.emit("start_current"))
+        self.entries.append(self.start)
+        bar.addWidget(self.start)
+        self.state.setMinimumWidth(0)
+        self.state.setWordWrap(True)
+        self.state.setTextFormat(Qt.PlainText)
         layout.addLayout(bar)
         self.host = QWidget()
         layout.addWidget(self.host,1)
